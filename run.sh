@@ -1,3 +1,82 @@
-GAME=$1
+EMULATOR_PATH=/home/felix/Projects/Coding/GB_Emulator
 
-bin/emulator_core $GAME
+SELECTED_GAME=$1
+SELECTED_GAME_PATH=
+SEARCH_RESULTS=()
+GAMES=($EMULATOR_PATH/roms/*.gb);
+SELECTED_GAME_NUMBER=
+
+GAME_NUMBER=1
+
+PATH_PREFIX=$EMULATOR_PATH/roms/
+PATH_SUFFIX=.gb
+
+if [ -z "$SELECTED_GAME" ]; then
+    echo "No Valid ROM was given"
+    echo "Usage: gb <FLAG> <ROM>"
+    echo "Use gb --help for more information"
+    exit 1
+fi
+
+if [[ "$1" == "--help" ]]; then
+    echo "Help: "
+    echo "Usage: gb <FLAG> <ROM>"
+    echo "Info: MBC3 (0x13) is not yet implemented so Pokemon games dont work"
+    echo "Valid Flags: "
+    echo "--help"
+    echo "--list"
+    exit 0
+fi
+
+if [[ "$1" == "--list" ]]; then
+    echo "All Games:"
+    for game in "${GAMES[@]}"; do
+        [ -e "$game" ] || continue
+        OUTPUT_GAME="${game#"$PATH_PREFIX"}"
+        OUTPUT_GAME=${OUTPUT_GAME%"$PATH_SUFFIX"}
+        echo "- ${OUTPUT_GAME}"
+    done
+    exit 0
+fi
+
+for game in "${GAMES[@]}"; do
+    [ -e "$game" ] || continue
+
+    if [[ "$game" == *"$SELECTED_GAME"* ]]; then
+        SEARCH_RESULTS+=("$game")
+    fi
+done
+
+if [ ${#SEARCH_RESULTS[@]} -eq 0 ]; then
+    echo "Didnt find any ROM named $SELECTED_GAME"
+    exit 0
+else
+    echo "Found ROMS"
+    for matched in "${SEARCH_RESULTS[@]}"; do
+        OUTPUT_GAME="${matched#"$PATH_PREFIX"}"
+        OUTPUT_GAME=${OUTPUT_GAME%"$PATH_SUFFIX"}
+        echo "$GAME_NUMBER - ${OUTPUT_GAME}"
+        GAME_NUMBER=$((GAME_NUMBER + 1))
+    done
+fi    
+
+
+read -p "Enter Number: " SELECTED_GAME_NUMBER
+
+if [[ $SELECTED_GAME_NUMBER == "exit" ]]; then
+    exit 0
+fi
+
+if [[ $SELECTED_GAME_NUMBER -gt ${#SEARCH_RESULTS[@]} ]]; then
+    echo "Input number too high"
+    exit 1
+    rm 1
+fi
+
+SELECTED_GAME_PATH=${SEARCH_RESULTS[$SELECTED_GAME_NUMBER-1]}
+
+OUTPUT_GAME="${SELECTED_GAME_PATH#"$PATH_PREFIX"}"
+OUTPUT_GAME=${OUTPUT_GAME%"$PATH_SUFFIX"}
+
+echo "Starting Emulator with ROM: $OUTPUT_GAME"
+$EMULATOR_PATH/bin/emulator_core "$SELECTED_GAME_PATH"

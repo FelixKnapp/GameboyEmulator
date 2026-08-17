@@ -1,11 +1,18 @@
 /// \author Felix Knapp
-/// \brief  Gameboy Emulator in c/cpp runs with T cycles
+/// \brief  Gameboy Emulator in c/cpp runs with T cycles(4 T cycles = 1 Mcycle)
+/// \todo   implement savestates
 
 #include <iostream>
-#include <roms.h>
 #include <vector>
+#include <memory>
+#include <fstream>
+#include <filesystem>
+#include <string>
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_video.h>
+#include <roms.h>
+#include <gameboy.h>
 
 typedef class {
     public:
@@ -31,168 +38,6 @@ typedef enum {
     STOPPED
 } state_t;
 
-// registers 
-typedef struct {
-	struct {
-		union {
-			struct {
-				unsigned char F;
-				unsigned char A;
-			};
-			unsigned short AF;
-		};
-	};
-	
-	struct {
-		union {
-			struct {
-				unsigned char C;
-				unsigned char B;
-			};
-			unsigned short BC;
-		};
-	};
-	
-	struct {
-		union {
-			struct {
-				unsigned char E;
-				unsigned char D;
-			};
-			unsigned short DE;
-		};
-	};
-	
-	struct {
-		union {
-			struct {
-				unsigned char L;
-				unsigned char H;
-			};
-			unsigned short HL;
-		};
-	};
-	
-	unsigned short SP;
-	unsigned short PC;
-} registers_t;
-
-
-class MMU {
-private:
-    uint8_t vram[0x2000];   // 8 KB Video RAM
-    uint8_t wram[0x2000];   // 8 KB Work RAM
-    uint8_t oam[0xA0];      // 160 Bytes Sprite-Attributes
-    uint8_t io[0x80];       // I/O-Register
-    uint8_t hram[0x7F];     // High RAM
-
-
-
-public:
-    // placeholder for ROM
-    uint8_t ie_register;
-    std::vector<uint8_t> rom;
-
-    uint8_t read(uint16_t address) {
-        if (address < 0x8000) {
-            return rom[address]; // ROM-Zugriff
-        } else if (address < 0xA000) {
-            return vram[address - 0x8000];
-        } else if (address < 0xC000) {
-            // External RAM (Cartridge)
-            return 0xFF; 
-        } else if (address < 0xE000) {
-            return wram[address - 0xC000];
-        } else if (address < 0xFE00) {
-            return wram[address - 0xE000];
-        } else if (address < 0xFEA0) {
-            return oam[address - 0xFE00];
-        } else if (address < 0xFF00) {
-            return 0xFF; // Unusable Area
-        } else if (address < 0xFF80) {
-            return io[address - 0xFF00];
-        } else if (address < 0xFFFF) {
-            return hram[address - 0xFF80];
-        } else if (address == 0xFFFF) {
-            return ie_register;
-        }
-        return 0xFF;
-    }
-
-    void write(uint16_t address, uint8_t value) {
-        if (address < 0x8000) {
-        } else if (address < 0xA000) {
-            vram[address - 0x8000] = value;
-        } else if (address < 0xC000) {
-            // External RAM write
-        } else if (address < 0xE000) {
-            wram[address - 0xC000] = value;
-        } else if (address < 0xFE00) {
-            wram[address - 0xE000] = value;
-        } else if (address < 0xFEA0) {
-            oam[address - 0xFE00] = value;
-        } else if (address < 0xFF00) {
-            // Unusable
-        } else if (address < 0xFF80) {
-            // Some adresses have special logic
-            io[address - 0xFF00] = value;
-        } else if (address < 0xFFFF) {
-            hram[address - 0xFF80] = value;
-        } else if (address == 0xFFFF) {
-            ie_register = value;
-        }
-    }
-};
-
-namespace Flag {
-    constexpr uint8_t Z = 1 << 7; // Bit 7: Zero
-    constexpr uint8_t N = 1 << 6; // Bit 6: Subtract
-    constexpr uint8_t H = 1 << 5; // Bit 5: Half Carry
-    constexpr uint8_t C = 1 << 4; // Bit 4: Carry
-}
-
-typedef struct {
-    std::string rom_name;
-    registers_t registers;
-    class MMU MMU;
-
-    bool display[160][144];
-} gameboy_t;
-
-const uint8_t opcode_cycles[256] {
-    // 0x0x
-    4, 12,  8,  8,  4,  4,  8,  4, 20,  8,  8,  8,  4,  4,  8,  4,
-    // 0x1x
-    4, 12,  8,  8,  4,  4,  8,  4, 12,  8,  8,  8,  4,  4,  8,  4,
-    // 0x2x
-    12, 12,  8,  8,  4,  4,  8,  4, 12,  8,  8,  8,  4,  4,  8,  4,
-    // 0x3x
-    12, 12,  8,  8, 12, 12, 12,  4, 12,  8,  8,  8,  4,  4,  8,  4, 
-    // 0x4x
-    4,  4,  4,  4,  4,  4,  8,  4,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0x5x
-    4,  4,  4,  4,  4,  4,  8,  4,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0x6x
-    4,  4,  4,  4,  4,  4,  8,  4,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0x7x
-    8,  8,  8,  8,  8,  8,  4,  8,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0x8x
-    4,  4,  4,  4,  4,  4,  8,  4,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0x9x
-    4,  4,  4,  4,  4,  4,  8,  4,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0xAx
-    4,  4,  4,  4,  4,  4,  8,  4,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0xBx
-    4,  4,  4,  4,  4,  4,  8,  4,  4,  4,  4,  4,  4,  4,  8,  4,
-    // 0xCx
-    20, 12, 16, 16, 24, 16,  8, 16, 20, 16, 16,  4, 24, 24,  8, 16, 
-    // 0xDx
-    20, 12, 16,  0, 24, 16,  8, 16, 20, 16, 16,  0, 24,  0,  8, 16,
-    // 0xEx
-    12, 12,  8,  0,  0, 16,  8, 16, 16,  4, 16,  0,  0,  0,  8, 16,
-    // 0xFx
-    12, 12,  8,  4,  0, 16,  8, 16, 12,  8, 16,  4,  0,  0,  8, 16
-};
 
 void set_configs(config_t* config)
 {
@@ -238,6 +83,41 @@ void clear_screen(const sdl_t sdl, const config_t config) {
     SDL_RenderPresent(sdl.renderer);
 }
 
+std::unique_ptr<Cartridge> create_cartridge(std::vector<uint8_t> rom)
+{
+    uint8_t mbc_type = rom[0x0147];
+
+    switch (mbc_type)
+    {
+        case 0x00: // ROM Only
+            SDL_Log("Type: 0x%02X. ROM only\n", mbc_type);
+            return std::make_unique<ROMOnly>(std::move(rom));
+
+        case 0x01: // MBC1
+        case 0x02: // MBC1 + RAM
+        case 0x03: // MBC1 + RAM + BATTERY
+            SDL_Log("Type: 0x%02X. MBC1\n", mbc_type);
+            return std::make_unique<MBC1>(std::move(rom), 0x8000); // 32 KB RAM
+
+        case 0x13:
+            SDL_Log("MBC3 not yet implemented, used for Pokemon games\nShutting down Emulator\n");
+            return nullptr;
+
+        default:
+            SDL_Log("Unsupported MBC type 0x%02X, falling back to ROMOnly\n", mbc_type);
+            return std::make_unique<ROMOnly>(std::move(rom));
+    }
+}
+
+std::string get_save_filename(const std::string& rom_path) {
+    std::filesystem::path p(rom_path);
+
+    std::filesystem::path save_path = std::filesystem::path("saves") / p.stem();
+    save_path.replace_extension(".sav");
+
+    return save_path.string();
+}
+
 bool init_gameboy(char* rom_current_name, gameboy_t* gameboy)
 {
     const uint32_t entry_point = 0x0100;
@@ -252,11 +132,16 @@ bool init_gameboy(char* rom_current_name, gameboy_t* gameboy)
     const size_t rom_size = ftell(rom_current);
     rewind(rom_current);
 
-    if (gameboy->MMU.rom.size() < rom_size) {
-        gameboy->MMU.rom.resize(rom_size); 
+    if (rom_size < 0x0150)
+    {
+        SDL_Log("ROM file is too small or invalid\n");
+        fclose(rom_current);
+        return false;
     }
 
-    size_t read_bytes = fread(gameboy->MMU.rom.data(), 1, rom_size, rom_current);
+    std::vector<uint8_t> rom_buffer(rom_size);
+
+    size_t read_bytes = fread(rom_buffer.data(), 1, rom_size, rom_current);
     fclose(rom_current);
 
     if(read_bytes < rom_size)
@@ -265,10 +150,27 @@ bool init_gameboy(char* rom_current_name, gameboy_t* gameboy)
         return false;
     }
 
+    auto cartridge = create_cartridge(std::move(rom_buffer));
+
+    if(!cartridge)
+    {
+
+        SDL_Log("Could not create Cartridge\n");
+        return false;
+    }
+
+    gameboy->MMU.load_cartridge(std::move(cartridge));
+
     gameboy->registers.PC = entry_point;
     gameboy->rom_name = rom_current_name;
-    // initially disable all interupts
-    gameboy->MMU.ie_register = 0;
+    gameboy->save_file_path = get_save_filename(gameboy->rom_name);
+    SDL_Log("Save file name: %s", gameboy->save_file_path.c_str());
+
+    // load save game
+    if(gameboy->MMU.load_cartridge_ram(gameboy->save_file_path)) {
+        SDL_Log("Could not create save file\n");
+    }
+    
 
     return true;
 }
@@ -324,179 +226,62 @@ void init_post_boot_state(gameboy_t* gameboy) {
 }
 
 
-// helper functions for opcodes
-void set_flag(uint8_t flag, bool condition, uint8_t& F)
+// TODO: 
+/*void save_safestate(gameboy_t* gameboy) 
 {
-    if (condition) {
-        F |= flag;             // set flag
-    }
-    else {
-        F &= flag;             // unset flag
-    }
-
-    F &= 0xF0;                 // set lowest 4 bits to 0
-}
-
-// helper for fetch word
-uint8_t fetch_byte(gameboy_t* gameboy)
-{
-    return gameboy->MMU.rom[gameboy->registers.PC++];
-}
-
-// reads byte in little endian
-uint16_t fetch_word(gameboy_t* gameboy)
-{
-    uint8_t low = fetch_byte(gameboy);
-    uint8_t high = fetch_byte(gameboy);
-    return (static_cast<uint16_t>(high) << 8) | low;
-}
-
-uint16_t fetch_word_debug(gameboy_t gameboy)
-{
-    uint8_t low = gameboy.MMU.rom[gameboy.registers.PC++];
-    uint8_t high = gameboy.MMU.rom[gameboy.registers.PC++];
-    return (static_cast<uint16_t>(high) << 8) | low;
-}
-
-#ifdef DEBUG
-void emulate_instructions_debug_output(gameboy_t gameboy, const char* debug_file_name) 
-{
-
-    uint8_t opcode = gameboy.MMU.rom[gameboy.registers.PC];
-    FILE* debug_output_file = fopen(debug_file_name, "a");
     
-    fprintf(debug_output_file, "Opcode: 0x%02X, Adress: 0x%04X, Length: ", opcode, gameboy.registers.PC);
-
-    switch(opcode) 
-    {
-        // miscellaneous
-        case 0x00:
-            fprintf(debug_output_file, "%d Byte, Desc: NOP\n", 1);
-            break;
-        case 0x2F:
-            fprintf(debug_output_file, "%d Byte, Desc: CPL\n", 1);
-            break;
-
-        // INC
-        case 0x04:
-            fprintf(debug_output_file, "%d Byte, Desc: INC B\n", 1);
-            break;
-
-        case 0x3C:
-            fprintf(debug_output_file, "%d Byte, Desc: INC A\n", 1);
-            break;
-
-        // LD
-        case 0x60:
-            fprintf(debug_output_file, "%d Byte, Desc: LD H, B\n", 1);
-            break;
-        case 0x73:
-            fprintf(debug_output_file, "%d Byte, Desc: LD [HL], E\n", 1);
-            break;
-
-        // JP
-        case 0xC3:
-            fprintf(debug_output_file, "%d Bytes, Desc: JP n16\n", 3);
-            break;
-        
-        default:
-            fprintf(debug_output_file, "unknown, Desc: unknwon or unimplemented opcode\n");
-            break;
-    }
-
-    fclose(debug_output_file);
 }
-#endif
 
-int emulate_instructions(gameboy_t* gameboy) 
+void load_safestate(gameboy_t* gameboy) 
 {
-    uint8_t opcode = gameboy->MMU.rom[gameboy->registers.PC];
-    uint8_t cycles = opcode_cycles[opcode];
 
-    switch(opcode) 
+}*/
+
+void handle_input(state_t* state) 
+{
+    SDL_Event event;
+
+    while(SDL_PollEvent(&event)) 
     {
-        // miscellaneous
-        case 0x00:
-            // NOP          LENGTH: 1               CYCLES: 4                DESC: Does nothing
-            gameboy->registers.PC += 1;
-            return cycles;
+        switch (event.type)            
+        {
+            case SDL_EVENT_QUIT:
+                *state = STOPPED;
+                break;
 
-        case 0x2F:
-            // CPL          LENGTH: 1               CYCLES: 4                DESC: inverts register A (bitwisse not)  
-            gameboy->registers.A = ~gameboy->registers.A;
-            gameboy->registers.PC += 1;
-            return cycles;
+            case SDL_EVENT_KEY_DOWN:
+                switch (event.key.key) 
+                {
+                    case SDLK_SPACE:
+                        if(*state == RUNNING) {
+                            *state = PAUSED;
+                            SDL_Log("==========PAUSED==========");
+                        }
+                        else {
+                            *state = RUNNING;
+                            SDL_Log("=========UNPAUSED=========");
+                        }
+                        break;
 
-
-        // INC
-        case 0x03:
-            // INC BC       LENGTH: 1                CYCLES: 4               DESC: increments register BC
-            gameboy->registers.BC++;
-            gameboy->registers.PC += 1;
-            return cycles;
-
-        case 0x04: {
-            // INC B        LENGTH: 1                CYCLES: 4               DESC: increments register B
-            bool half_carry = ((gameboy->registers.B & 0x0F) == 0x0F);
-
-            gameboy->registers.B++;
-
-            set_flag(Flag::Z, gameboy->registers.B == 0, gameboy->registers.F);
-            set_flag(Flag::N, false, gameboy->registers.F);
-            set_flag(Flag::H, half_carry, gameboy->registers.F);
-
-            gameboy->registers.PC += 1;
-            return cycles;
+                    case SDLK_ESCAPE:
+                        *state = STOPPED;
+                        break;
+                }
+                break;
         }
-
-        case 0x3C: {
-            // INC A        LENGTH: 1                CYCLES: 4               DESC: increments register A
-            bool half_carry = ((gameboy->registers.A & 0x0F) == 0x0F);
-
-            gameboy->registers.A++;
-
-            set_flag(Flag::Z, gameboy->registers.A == 0, gameboy->registers.F);
-            set_flag(Flag::N, false, gameboy->registers.F);
-            set_flag(Flag::H, half_carry, gameboy->registers.F);
-
-            gameboy->registers.PC += 1;
-            return cycles;
-        }
-
-
-        // LD
-        case 0x60:
-            // LD H, B      LENGTH: 1                CYCLES: 4              DESC: load value in B into register H
-            gameboy->registers.H =  gameboy->registers.B;
-            gameboy->registers.PC += 1;
-            return cycles;
-
-        case 0x73:
-            // LD [HL], E   LENGTH: 1                CYCLES: 8              DESC: load value in E into byte pointed to in [HL]
-            gameboy->MMU.write(gameboy->registers.HL, gameboy->registers.E);
-            gameboy->registers.PC += 1;
-            return cycles;
-
-        // JP
-        case 0xC3:
-            // JP a16       LENGTH: 3                CYCLES: 16              DESC: jump to adress n16
-            gameboy->registers.PC = fetch_word(gameboy);
-            return cycles;
-
-        default:
-            #ifndef DEBUG
-            SDL_Log("<ERROR> Invalid or unimplemented opcode: 0x%X\n", opcode);
-            #endif
-            return cycles;
     }
 }
 
 
-
-
-
-void cleanup(const sdl_t sdl)
+void cleanup(const sdl_t sdl, gameboy_t* gameboy)
 {
+    // save game
+    if(!gameboy->MMU.save_cartridge_ram(gameboy->save_file_path)) {
+        SDL_Log("Error while saving game\n");
+
+    }
+    SDL_Log("%s\n", gameboy->save_file_path.c_str());
+
     SDL_DestroyRenderer(sdl.renderer);
     SDL_DestroyWindow(sdl.window);
     SDL_Quit();
@@ -532,6 +317,8 @@ int main(int argc, char** argv)
         exit(EXIT_FAILURE);
     }
 
+    init_post_boot_state(&gameboy);
+
     // initial screen clear
     clear_screen(sdl, config);
 
@@ -544,31 +331,24 @@ int main(int argc, char** argv)
     // main emulator loop
     while(state != STOPPED)
     {
-        // linux window closing
-        SDL_Event event;
-        while (SDL_PollEvent(&event))
-        {
-            switch (event.type)
-            {
-                case SDL_EVENT_QUIT:
-                    state = STOPPED;
-                    break;
-            }
-        }
+        handle_input(&state);
+
+        if (state == PAUSED) continue;
 
 
-        
-        // inst handling
-        #ifdef DEBUG
-        emulate_instructions_debug_output(gameboy, debug_file_name);
-        #endif
         int cycles = emulate_instructions(&gameboy);
+        #ifdef DEBUG
+        if(!emulate_instructions_debug_output(gameboy, debug_file_name)) {
+            break;
+        }
+        #endif
+        // Log cycles to avoid unused variable
         SDL_Log("Cycles: %d\n", cycles);
 
         SDL_RenderPresent(sdl.renderer);
         SDL_Delay(16);
     }
 
-    cleanup(sdl);
+    cleanup(sdl, &gameboy);
     exit(EXIT_SUCCESS);
 }
