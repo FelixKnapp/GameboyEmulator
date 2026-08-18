@@ -83,9 +83,21 @@ void clear_screen(const sdl_t sdl, const config_t config) {
     SDL_RenderPresent(sdl.renderer);
 }
 
+size_t get_ram_size(uint8_t ram_type) {
+    switch (ram_type) {
+        case 0x02: return 0x2000;  // 8 KB (1 Bank)
+        case 0x03: return 0x8000;  // 32 KB (4 Banks)
+        case 0x04: return 0x20000; // 128 KB
+        case 0x05: return 0x10000; // 64 KB
+        default: return 0;         // 0 KB (No Ram)
+    }
+}
+
 std::unique_ptr<Cartridge> create_cartridge(std::vector<uint8_t> rom)
 {
     uint8_t mbc_type = rom[0x0147];
+    uint8_t ram_type = rom[0x0149];
+    size_t ram_size = get_ram_size(ram_type);
 
     switch (mbc_type)
     {
@@ -97,7 +109,7 @@ std::unique_ptr<Cartridge> create_cartridge(std::vector<uint8_t> rom)
         case 0x02: // MBC1 + RAM
         case 0x03: // MBC1 + RAM + BATTERY
             SDL_Log("Type: 0x%02X. MBC1\n", mbc_type);
-            return std::make_unique<MBC1>(std::move(rom), 0x8000); // 32 KB RAM
+            return std::make_unique<MBC1>(std::move(rom), ram_size); // 32 KB RAM
 
         case 0x13:
             SDL_Log("MBC3 not yet implemented, used for Pokemon games\nShutting down Emulator\n");
@@ -161,13 +173,13 @@ bool init_gameboy(char* rom_current_name, gameboy_t* gameboy)
 
     gameboy->MMU.load_cartridge(std::move(cartridge));
 
-    gameboy->registers.PC = entry_point;
+    gameboy->reg.PC = entry_point;
     gameboy->rom_name = rom_current_name;
     gameboy->save_file_path = get_save_filename(gameboy->rom_name);
     SDL_Log("Save file name: %s", gameboy->save_file_path.c_str());
 
     // load save game
-    if(gameboy->MMU.load_cartridge_ram(gameboy->save_file_path)) {
+    if(!gameboy->MMU.load_cartridge_ram(gameboy->save_file_path)) {
         SDL_Log("Could not create save file\n");
     }
     
@@ -177,12 +189,12 @@ bool init_gameboy(char* rom_current_name, gameboy_t* gameboy)
 
 void init_post_boot_state(gameboy_t* gameboy) {
     // CPU-Register
-    gameboy->registers.AF = 0x01B0;
-    gameboy->registers.BC = 0x0013;
-    gameboy->registers.DE = 0x00D8;
-    gameboy->registers.HL = 0x014D;
-    gameboy->registers.SP = 0xFFFE;
-    gameboy->registers.PC = 0x0100;
+    gameboy->reg.AF = 0x01B0;
+    gameboy->reg.BC = 0x0013;
+    gameboy->reg.DE = 0x00D8;
+    gameboy->reg.HL = 0x014D;
+    gameboy->reg.SP = 0xFFFE;
+    gameboy->reg.PC = 0x0100;
 
     // Timers
     gameboy->MMU.write(0xFF04, 0x00); // DIV
@@ -208,10 +220,10 @@ void init_post_boot_state(gameboy_t* gameboy) {
     gameboy->MMU.write(0xFF23, 0xBF); // NR30
     gameboy->MMU.write(0xFF24, 0x77); // NR50
     gameboy->MMU.write(0xFF25, 0xF3); // NR51
-    gameboy->MMU.write(0xFF26, 0xF1); // NR52 (Sound EIN)
+    gameboy->MMU.write(0xFF26, 0xF1); // NR52 (Sound on)
 
     // LCD Controller & Display
-    gameboy->MMU.write(0xFF40, 0x91); // LCDC (LCD & Background aktiviert)
+    gameboy->MMU.write(0xFF40, 0x91); // LCDC (LCD & Background activated)
     gameboy->MMU.write(0xFF42, 0x00); // SCY
     gameboy->MMU.write(0xFF43, 0x00); // SCX
     gameboy->MMU.write(0xFF45, 0x00); // LYC
@@ -223,6 +235,9 @@ void init_post_boot_state(gameboy_t* gameboy) {
 
     // Interrupts
     gameboy->MMU.write(0xFFFF, 0x00); // IE (Interrupt Enable Register)
+
+    // disable Boot ROM
+    gameboy->MMU.write(0xFF50, 0x01);
 }
 
 
@@ -293,6 +308,7 @@ int main(int argc, char** argv)
     config_t config;
     gameboy_t gameboy;
     state_t state = RUNNING;
+    gameboy.opcode_prefix = false;
 
     const char* debug_file_name = "debug/debug_output.txt";
     
@@ -328,6 +344,8 @@ int main(int argc, char** argv)
     fclose(debug_output_file);
     #endif
 
+    int cycles = 0;
+
     // main emulator loop
     while(state != STOPPED)
     {
@@ -335,20 +353,27 @@ int main(int argc, char** argv)
 
         if (state == PAUSED) continue;
 
+        uint64_t start_frame_time = SDL_GetPerformanceCounter();
 
-        int cycles = emulate_instructions(&gameboy);
-        #ifdef DEBUG
-        if(!emulate_instructions_debug_output(gameboy, debug_file_name)) {
-            break;
+        for (size_t total_cycles = 0; total_cycles < 70224; total_cycles += cycles) {
+            cycles = emulate_instructions(&gameboy);
+            #ifdef DEBUG
+            if(!emulate_instructions_debug_output(gameboy, debug_file_name)) {
+                goto end_cleanup;
+            }
+            #endif
+            gameboy.Timer.update(cycles, gameboy.MMU);
         }
-        #endif
-        // Log cycles to avoid unused variable
-        SDL_Log("Cycles: %d\n", cycles);
-
         SDL_RenderPresent(sdl.renderer);
-        SDL_Delay(16);
+        
+        uint64_t end_frame_time = SDL_GetPerformanceCounter();
+
+        double elapsed_time = (double)((end_frame_time - start_frame_time) * 1000) / SDL_GetPerformanceFrequency();
+
+        SDL_Delay(16.67f > elapsed_time ? 16.67f - elapsed_time : 0);
     }
 
+    end_cleanup:
     cleanup(sdl, &gameboy);
     exit(EXIT_SUCCESS);
 }

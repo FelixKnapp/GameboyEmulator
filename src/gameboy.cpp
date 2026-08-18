@@ -1,73 +1,181 @@
 #include <gameboy.h>
 
+#ifndef DEBUG
+    #define DEBUG
+#endif
+
 #ifdef DEBUG
-// print debug outupt for gameboy opcodes into file
+// print debug output for gameboy opcodes into file
 bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_file_name) 
 {
     static int times_failed = 0;
-    uint8_t opcode = gameboy.MMU.read(gameboy.registers.PC);
+    uint8_t opcode = gameboy.MMU.read(gameboy.reg.PC);
     FILE* debug_output_file = fopen(debug_file_name, "a");
+    uint8_t length = opcode_lengths.at(opcode);
+
+    if(gameboy.opcode_prefix) 
+    {
+        fprintf(debug_output_file, "Opcode: 0x%02X, Adress: 0x%04X, Length: 1 Byte,  ", opcode, gameboy.reg.PC);
+
+        switch(opcode) 
+        {
+            case 0x87:
+                fprintf(debug_output_file, "Desc: RES 0, A");
+                break;
+
+            default:
+                fprintf(debug_output_file, "Desc: unknown or unimplemented opcode\n");
+                times_failed++;
+                if(times_failed >= 3) {
+                    fclose(debug_output_file);
+                    return false;
+                }
+                break;
+        }
+        
+        fprintf(debug_output_file, ", PREFIXED\n");
+        fclose(debug_output_file);
+        return true;
+    }
     
-    fprintf(debug_output_file, "Opcode: 0x%02X, Adress: 0x%04X, Length: ", opcode, gameboy.registers.PC);
+    fprintf(debug_output_file, "Opcode: 0x%02X, Adress: 0x%04X, Length: %d Bytes, ", opcode, gameboy.reg.PC, length);
 
     switch(opcode) 
     {
         // miscellaneous
         case 0x00:
-            fprintf(debug_output_file, "%d Bytes, Desc: NOP\n", 1);
+            fprintf(debug_output_file, "Desc: NOP\n");
             break;
         case 0x2F:
-            fprintf(debug_output_file, "%d Bytes, Desc: CPL\n", 1);
+            fprintf(debug_output_file, "Desc: CPL\n");
+            break;
+
+        // PREFIX
+        case 0xCB: 
+            fprintf(debug_output_file, "Desc: PREFIX\n");
             break;
 
         // INC
         case 0x03:
-            fprintf(debug_output_file, "%d Bytes, Desc: INC BC\n", 1);
+            fprintf(debug_output_file, "Desc: INC BC\n");
             break;
         case 0x04:
-            fprintf(debug_output_file, "%d Bytes, Desc: INC B\n", 1);
+            fprintf(debug_output_file, "Desc: INC B\n");
             break;
         case 0x3C:
-            fprintf(debug_output_file, "%d Bytes, Desc: INC A\n", 1);
+            fprintf(debug_output_file, "Desc: INC A\n");
             break;
+
+        // ADD
+        case 0x19:
+            fprintf(debug_output_file, "Desc: ADD HL, DE\n");
+            break;      
+        
+        // AND
+        case 0xE6:
+            fprintf(debug_output_file, "Desc: AND A, n8\n");
+            break;       
+            
+        // XOR
+        case 0xAF:
+            fprintf(debug_output_file, "Desc: XOR A, A\n");
+            break;  
 
         // LD
         case 0x02:
-            fprintf(debug_output_file, "%d Bytes, Desc: LD [BC], A\n", 1);
+            fprintf(debug_output_file, "Desc: LD [BC], A\n");
+            break;
+        case 0x06:
+            fprintf(debug_output_file, "Desc: LD H, B\n");
             break;
         case 0x16:
-            fprintf(debug_output_file, "%d Bytes, Desc: LD B, r8\n", 1);
+            fprintf(debug_output_file, "Desc: LD D, n8\n");
+            break;
+        case 0x21:
+            fprintf(debug_output_file, "Desc: LD HL, n16\n");
+            break;
+        case 0x31:
+            fprintf(debug_output_file, "Desc: LD SP, n16\n");
+            break;
+        case 0x3E:
+            fprintf(debug_output_file, "Desc: LD A, n8\n");
+            break;
+        case 0x44:
+            fprintf(debug_output_file, "Desc: LD B, H\n");
+            break;
+        case 0x4F:
+            fprintf(debug_output_file, "Desc: LD C, A\n");
             break;
         case 0x5C:
-            fprintf(debug_output_file, "%d Bytes, Desc: LD E, H\n", 1);
+            fprintf(debug_output_file, "Desc: LD E, H\n");
             break;
         case 0x5F:
-            fprintf(debug_output_file, "%d Bytes, Desc: LD E, A\n", 1);
+            fprintf(debug_output_file, "Desc: LD E, A\n");
             break;
         case 0x60:
-            fprintf(debug_output_file, "%d Bytes, Desc: LD H, B\n", 1);
+            fprintf(debug_output_file, "Desc: LD H, B\n");
             break;
         case 0x73:
-            fprintf(debug_output_file, "%d Bytes, Desc: LD [HL], E\n", 1);
+            fprintf(debug_output_file, "Desc: LD [HL], E\n");
+            break;
+        case 0xE0:
+            fprintf(debug_output_file, "Desc: LDH [a8], A\n");
+            break;
+        case 0xF0:
+            fprintf(debug_output_file, "Desc: LDH A, [a8]\n");
+            break;
+        case 0xFA:
+            fprintf(debug_output_file, "Desc: LD A, [a16]\n");
+            break;
+
+        // CP
+        case 0xFE:
+            fprintf(debug_output_file, "Desc: CP A, n8\n");
+            break;
+
+        // CALL
+        case 0xCD:
+            fprintf(debug_output_file, "Desc: CALL n16\n");
+            break;
+
+        // RST
+        case 0xCF:
+            fprintf(debug_output_file, "Desc: RST 0x0008\n");
+            break;
+        case 0xDF:
+            fprintf(debug_output_file, "Desc: RST 0x0018\n");
+            break;
+        case 0xFF:
+            fprintf(debug_output_file, "Desc: RST 0x0038\n");
             break;
 
         // RET
+        case 0xC9:
+            fprintf(debug_output_file, "Desc: RET\n");
+            break;
         case 0xD0:
-            fprintf(debug_output_file, "%d Bytes, Desc: RET NC\n", 1);
+            fprintf(debug_output_file, "Desc: RET NC\n");
             break;
 
         // JP
         case 0xC3:
-            fprintf(debug_output_file, "%d Bytes, Desc: JP n16\n", 3);
+            fprintf(debug_output_file, "Desc: JP n16\n");
+            break;
+        case 0xCA:
+            fprintf(debug_output_file, "Desc: JP Z n16\n");
+            break;
+
+        // JR 
+        case 0x20:
+            fprintf(debug_output_file, "Desc: JR NZ e8\n");
             break;
         
         default:
-            fprintf(debug_output_file, "unknown, Desc: unknwon or unimplemented opcode\n");
+            fprintf(debug_output_file, "Desc: unknown or unimplemented opcode\n");
             times_failed++;
             if(times_failed >= 3) {
-
-                return false;
                 fclose(debug_output_file);
+                return false;
             }
             break;
     }
@@ -77,113 +185,313 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
 }
 #endif
 
-// emulate gameboy opcodes
+// emulate gameboy opcodes and return T-cycles
 int emulate_instructions(gameboy_t* gameboy) 
 {
-    uint8_t opcode = gameboy->MMU.read(gameboy->registers.PC);
+    const static uint8_t cycles_prefixed = 1;
+    uint8_t opcode = gameboy->MMU.read(gameboy->reg.PC);
     uint8_t cycles = opcode_cycles[opcode];
+    
+    // all prefixed opcodes have length 1
+    if(gameboy->opcode_prefix) 
+    {
+        gameboy->opcode_prefix = false;
+        gameboy->reg.PC++;
+
+        switch (opcode)
+        {
+            // RES
+            case 0x87:
+                // RES 0, A                                                 DESC: set bit 0 of reg A to 0
+                gameboy->reg.A &= ~(1 << 0);
+                break;
+
+            default: 
+                #ifndef DEBUG
+                    SDL_Log("Unimplemented prefixed opcode: 0x%02X\n", opcode);
+                #endif
+                return cycles_prefixed;
+        }
+    }
 
     switch(opcode) 
     {
         // miscellaneous
         case 0x00:
             // NOP          LENGTH: 1               CYCLES: 4                DESC: Does nothing
-            gameboy->registers.PC++;
+            gameboy->reg.PC++;
             return cycles;
         case 0x2F:
             // CPL          LENGTH: 1               CYCLES: 4                DESC: inverts register A (bitwisse not)  
-            gameboy->registers.A = ~gameboy->registers.A;
-            gameboy->registers.PC++;
+            gameboy->reg.A = ~gameboy->reg.A;
+            gameboy->reg.PC++;
+            return cycles;
+
+
+        // PREFIX
+        case 0xCB:
+            gameboy->reg.PC++;
+            gameboy->opcode_prefix = true;
             return cycles;
 
 
         // INC
         case 0x03:
             // INC BC       LENGTH: 1                CYCLES: 4               DESC: increments register BC
-            gameboy->registers.BC++;
-            gameboy->registers.PC++;
+            gameboy->reg.BC++;
+            gameboy->reg.PC++;
             return cycles;
         case 0x04: {
             // INC B        LENGTH: 1                CYCLES: 4               DESC: increments register B
-            bool half_carry = ((gameboy->registers.B & 0x0F) == 0x0F);
+            bool half_carry = ((gameboy->reg.B & 0x0F) == 0x0F);
 
-            gameboy->registers.B++;
+            gameboy->reg.B++;
 
-            set_flag(Flag::Z, gameboy->registers.B == 0, gameboy->registers.F);
-            set_flag(Flag::N, false, gameboy->registers.F);
-            set_flag(Flag::H, half_carry, gameboy->registers.F);
+            set_flag(Flag::Z, gameboy->reg.B == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
 
-            gameboy->registers.PC++;
+            gameboy->reg.PC++;
             return cycles;
         }
         case 0x3C: {
             // INC A        LENGTH: 1                CYCLES: 4               DESC: increments register A
-            bool half_carry = ((gameboy->registers.A & 0x0F) == 0x0F);
+            bool half_carry = ((gameboy->reg.A & 0x0F) == 0x0F);
 
-            gameboy->registers.A++;
+            gameboy->reg.A++;
 
-            set_flag(Flag::Z, gameboy->registers.A == 0, gameboy->registers.F);
-            set_flag(Flag::N, false, gameboy->registers.F);
-            set_flag(Flag::H, half_carry, gameboy->registers.F);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
 
-            gameboy->registers.PC++;
+            gameboy->reg.PC++;
             return cycles;
         }
 
 
+        // ADD
+        case 0x19: {
+            // ADD HL, DE   LENGTH: 1                CYCLES: 8              DESC: add register DE to register HL
+            uint32_t result = static_cast<uint32_t>(gameboy->reg.HL) + gameboy->reg.DE; 
+            // overflow from 11th bit
+            bool half_carry = (gameboy->reg.HL & 0x0FFF) + (gameboy->reg.DE & 0x0FFF) > 0x0FFF;
+            // overflow from 15th bit
+            bool carry = result > 0xFFFF;
+
+            set_flag(Flag::C, carry, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+            
+            gameboy->reg.HL = static_cast<uint16_t>(result);
+
+            gameboy->reg.PC++;
+            return cycles;
+        }
+
+        // AND
+        case 0xE6:
+            // AND A, n8    LENGTH: 2               CYCLES: 8               DESC: Set A to the bitwise AND between the value n8 and A
+            gameboy->reg.PC++;
+            gameboy->reg.A &= fetch_byte(gameboy);
+            set_flag(Flag::C, false, gameboy->reg.F);
+            set_flag(Flag::H, true, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            return cycles;
+
+        // XOR
+        case 0xAF:
+            // XOR A, A     LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise XOR with itself
+            gameboy->reg.PC++; 
+            gameboy->reg.A ^= gameboy->reg.A;
+            set_flag(Flag::C, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            return cycles;
         // LD
         case 0x02:
             // LD [BC], A   LENGTH: 1                CYCLES: 8              DESC: load value in E into byte pointed to by [BC]
-            gameboy->MMU.write(gameboy->registers.BC, gameboy->registers.A);
-            gameboy->registers.PC++;
+            gameboy->MMU.write(gameboy->reg.BC, gameboy->reg.A);
+            gameboy->reg.PC++;
+            return cycles;
+        case 0x06:
+            // LD H, B      LENGTH: 1                CYCLES: 4              DESC: load value in B into register H
+            gameboy->reg.H = gameboy->reg.B;
+            gameboy->reg.PC++;
             return cycles;
         case 0x16:
-            // LD B, n8     LENGTH: 2                CYCLES: 8              DESC: load value n8 into register B
-            gameboy->registers.PC++;
-            gameboy->registers.B = fetch_byte(gameboy);
+            // LD D, n8     LENGTH: 2                CYCLES: 8              DESC: load value n8 into register D
+            gameboy->reg.PC++;
+            gameboy->reg.D = fetch_byte(gameboy);
+            return cycles;
+        case 0x21:
+            // LD HL, n16   LENGTH: 3                CYCLES: 12             DESC: load value n16 into register HL
+            gameboy->reg.PC++;
+            gameboy->reg.HL = fetch_word(gameboy);
+            return cycles;
+        case 0x31:
+            // LD SP, n16   LENGTH: 3                CYCLES: 12             DESC: load value n16 into Stack Pointer
+            gameboy->reg.PC++;
+            gameboy->reg.SP = fetch_word(gameboy);
+            return cycles;
+        case 0x3E:
+            // LD A, n8      LENGTH: 2               CYCLES: 8              DESC: load value n8 into register A
+            gameboy->reg.PC++;
+            gameboy->reg.A = fetch_byte(gameboy);
+            return cycles;
+        case 0x44:
+            // LD B, H      LENGTH: 1                CYCLES: 4              DESC: load value in register H into register B
+            gameboy->reg.B = gameboy->reg.H;
+            gameboy->reg.PC++;
+            return cycles;
+        case 0x4F:
+            // LD C, A      LENGTH: 1                CYCLES: 4              DESC: load value in register A into register C
+            gameboy->reg.C = gameboy->reg.A;
+            gameboy->reg.PC++;
             return cycles;
         case 0x5C:
             // LD E, H      LENGTH: 1                CYCLES: 4              DESC: load value in H into register E
-            gameboy->registers.E = gameboy->registers.H;
-            gameboy->registers.PC++;
+            gameboy->reg.E = gameboy->reg.H;
+            gameboy->reg.PC++;
             return cycles;
         case 0x5F:
             // LD E, A      LENGTH: 1                CYCLES: 4              DESC: load value in A into register E
-            gameboy->registers.E = gameboy->registers.A;
-            gameboy->registers.PC++;
+            gameboy->reg.E = gameboy->reg.A;
+            gameboy->reg.PC++;
             return cycles;
         case 0x60:
             // LD H, B      LENGTH: 1                CYCLES: 4              DESC: load value in B into register H
-            gameboy->registers.H =  gameboy->registers.B;
-            gameboy->registers.PC++;
+            gameboy->reg.H =  gameboy->reg.B;
+            gameboy->reg.PC++;
             return cycles;
         case 0x73:
             // LD [HL], E   LENGTH: 1                CYCLES: 8              DESC: load value in E into byte pointed to in [HL]
-            gameboy->MMU.write(gameboy->registers.HL, gameboy->registers.E);
-            gameboy->registers.PC++;
+            gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.E);
+            gameboy->reg.PC++;
             return cycles;
+        case 0xE0: {
+            // LDH [a8], A  LENGTH  2                CYCLES: 12             DESC: load value in register A into byte at address $FF00 + a8
+            gameboy->reg.PC++;
+            uint16_t a8 = fetch_byte(gameboy) + hram_offset;
+            gameboy->MMU.write(a8, gameboy->reg.A);
+            return cycles;
+        }
+        case 0xF0: {
+            // LDH A, [a8]  LENGTH  2                CYCLES: 12             DESC: load value in byte at address $FF00 + a8 into register A
+            gameboy->reg.PC++;
+            uint16_t a8 = fetch_byte(gameboy) + hram_offset;
+            gameboy->reg.A = gameboy->MMU.read(a8);
+            return cycles;
+        }
+        case 0xFA: {
+            // LD A, [a16]  LENGTH: 3                CYCLES: 16             DESC: load value in byte at address a16 into register A
+            gameboy->reg.PC++;
+            uint16_t value = fetch_word(gameboy);
+            gameboy->reg.A = gameboy->MMU.read(value);
+            return cycles;
+        }
+
+
+        // CP
+        case 0xFE: {
+            // CP A, n8     LENGTH: 2                CYCLES: 8              DESC: compare register A and n8, subtract n8 from register A, set flags
+            gameboy->reg.PC++;
+            uint8_t n8 = fetch_byte(gameboy);
+
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, (gameboy->reg.A & 0x0F) < (n8 & 0x0F), gameboy->reg.F);
+            set_flag(Flag::C, (n8 > gameboy->reg.A), gameboy->reg.F);
+            set_flag(Flag::Z, (gameboy->reg.A - n8) == 0, gameboy->reg.F);
+            return cycles;
+        }
+
+
+        // CALL
+        case 0xCD: {
+            // CALL n16     LENGTH: 3                 CYCLES: 6               DESC: push inst after call to stack then implicit jp n16
+            gameboy->reg.PC++;
+            uint16_t a16 = fetch_word(gameboy);
+            uint16_t return_address = gameboy->reg.PC;
+            push_word(gameboy, return_address);
+            gameboy->reg.PC = a16;
+            return cycles;
+        }
+
+
+        // RST
+        case 0xCF: {
+            // RST $08     LENGTH: 1                 CYCLES: 16               DESC: push inst after call to stack then implicit jp $08
+            uint16_t return_address = gameboy->reg.PC + 1;
+            push_word(gameboy, return_address);
+            gameboy->reg.PC = 0x0008;
+            return cycles;
+        }
+        case 0xDF: {
+            // RST $18     LENGTH: 1                 CYCLES: 16               DESC: push inst after call to stack then implicit jp $18
+            uint16_t return_address = gameboy->reg.PC + 1;
+            push_word(gameboy, return_address);
+            gameboy->reg.PC = 0x0018;
+            return cycles;
+        }
+        case 0xFF: {
+            // RST $38     LENGTH: 1                 CYCLES: 16               DESC: push inst after call to stack then implicit jp $38
+            uint16_t return_address = gameboy->reg.PC + 1;
+            push_word(gameboy, return_address);
+            gameboy->reg.PC = 0x0038;
+            return cycles;
+        }
 
 
         // RET
+        case 0xC9:
+            // RET          LENGTH: 1                CYCLES: 16              DESC: Return from subroutine
+            gameboy->reg.PC = pop_word(gameboy);
+            return cycles;
         case 0xD0:
-            // RET NC       LENGTH: 1                CYCLES: 20              DESC: 
+            // RET NC       LENGTH: 1                CYCLES: 20              DESC: Return from subroutine if NC
+            gameboy->reg.PC++;
             if(!Flag::C) {
-                gameboy->registers.PC = pop_word(gameboy);
+                gameboy->reg.PC = pop_word(gameboy);
                 return cycles;
             }
-            gameboy->registers.PC++;
+            gameboy->reg.PC++;
             return 8;
 
+            
         // JP
         case 0xC3:
             // JP a16       LENGTH: 3                CYCLES: 16              DESC: jump to adress n16
-            gameboy->registers.PC = fetch_word(gameboy);
+            gameboy->reg.PC++;
+            gameboy->reg.PC = fetch_word(gameboy);
             return cycles;
+        case 0xCA: 
+            // JP Z a16     LENGTH: 3                CYCLES: 16/12           DESC: jump to adress n16
+            gameboy->reg.PC++;
+            if(Flag::Z){
+                gameboy->reg.PC = fetch_word(gameboy);
+                return cycles;
+            }
+            gameboy->reg.PC += 2;
+            return 12;
+
+        // JR
+        case 0x20: 
+            // JR NZ e8     LENGTH: 2                 CYCLES: 12/8           DESC: relative jump if not Z 
+            gameboy->reg.PC++;
+            if(!Flag::Z) {
+                gameboy->reg.PC += fetch_byte(gameboy);
+                return cycles;
+            }
+            gameboy->reg.PC++;
+            return 8;
+
 
         default:
             #ifndef DEBUG
             SDL_Log("<ERROR> Invalid or unimplemented opcode: 0x%X\n", opcode);
             #endif
+            gameboy->reg.PC += opcode_lengths[opcode];
             return cycles;
     }
 }

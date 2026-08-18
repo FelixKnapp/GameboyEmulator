@@ -10,6 +10,8 @@
 
 #include <SDL3/SDL.h>
 
+const uint16_t hram_offset = 0xFF00;
+
 // registers 
 typedef struct {
 	struct {
@@ -55,6 +57,7 @@ typedef struct {
 	unsigned short SP;
 	unsigned short PC;
 } registers_t;
+
 
 class Cartridge {
 public:
@@ -166,6 +169,75 @@ public:
     }
 };
 
+class Timer {
+private:
+    uint16_t internal_counter{0};
+    uint32_t tima_counter{0};     
+
+    uint8_t div{0};   // 0xFF04
+    uint8_t tima{0};  // 0xFF05
+    uint8_t tma{0};   // 0xFF06
+    uint8_t tac{0};   // 0xFF07
+
+public:
+    void update(int cycles, MMU& mmu) {
+        internal_counter += cycles;
+        div = (internal_counter >> 8) & 0xFF;
+
+        if ((tac & 0x04) == 0) {
+            return;
+        }
+
+        uint32_t threshold = get_clock_threshold();
+        tima_counter += cycles;
+
+        while (tima_counter >= threshold) {
+            tima_counter -= threshold;
+
+            if (tima == 0xFF) {
+                tima = tma;
+                
+                uint8_t interrupt_flags = mmu.read(0xFF0F);
+                mmu.write(0xFF0F, interrupt_flags | (1 << 2));
+            } else {
+                tima++;
+            }
+        }
+    }
+
+    int get_clock_threshold() const {
+        switch (tac & 0x03) {
+            case 0: return 1024; // 4096 Hz
+            case 1: return 16;   // 262144 Hz
+            case 2: return 64;   // 65536 Hz
+            case 3: return 256;  // 16384 Hz
+            default: return 1024;
+        }
+    }
+
+    void write(uint16_t addr, uint8_t value) {
+        switch (addr) {
+            case 0xFF04: 
+                internal_counter = 0;
+                div = 0;
+                break;
+            case 0xFF05: tima = value; break;
+            case 0xFF06: tma = value; break;
+            case 0xFF07: tac = value; break;
+        }
+    }
+
+    uint8_t read(uint16_t addr) const {
+        switch (addr) {
+            case 0xFF04: return div;
+            case 0xFF05: return tima;
+            case 0xFF06: return tma;
+            case 0xFF07: return tac;
+            default: return 0xFF;
+        }
+    }
+};
+
 class ROMOnly : public Cartridge {
 private:
     std::vector<uint8_t> rom;
@@ -202,11 +274,9 @@ public:
     uint8_t read(uint16_t addr) override {
         // --- ROM AREA ---
         if (addr < 0x4000) {
-            // Bank 0 ist immer fest im Bereich 0x0000 - 0x3FFF
             return rom[addr];
         } 
         else if (addr < 0x8000) {
-            // Umschaltbare ROM-Bank (0x4000 - 0x7FFF)
             uint32_t bank = rom_bank;
             uint32_t final_addr = (bank * 0x4000) + (addr - 0x4000);
             return rom[final_addr % rom.size()];
@@ -287,8 +357,10 @@ typedef struct {
     std::string rom_name;
     std::string save_file_path;
     std::string save_state_path;
-    registers_t registers;
+    registers_t reg;
+    bool opcode_prefix;
     class MMU MMU;
+    class Timer Timer;
 } gameboy_t;
 
 const uint8_t opcode_cycles[256] {
@@ -326,6 +398,41 @@ const uint8_t opcode_cycles[256] {
     12, 12,  8,  4,  0, 16,  8, 16, 12,  8, 16,  4,  0,  0,  8, 16
 };
 
+const std::vector<uint8_t> opcode_lengths = {
+    // 0x0X
+    1, 3, 1, 1, 1, 1, 2, 1, 3, 1, 1, 1, 1, 1, 2, 1,
+    // 0x1X
+    2, 3, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 2, 1,
+    // 0x2X
+    2, 3, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 2, 1,
+    // 0x3X
+    2, 3, 1, 1, 1, 1, 2, 1, 2, 1, 1, 1, 1, 1, 2, 1,
+    // 0x4X
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0x5X
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0x6X
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0x7X
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0x8X
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0x9X
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0xAX
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0xBX
+    1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+    // 0xCX
+    1, 1, 3, 3, 3, 1, 2, 1, 1, 1, 3, 1, 3, 3, 2, 1,
+    // 0xDX
+    1, 1, 3, 1, 3, 1, 2, 1, 1, 1, 3, 1, 3, 1, 2, 1,
+    // 0xEX
+    2, 1, 1, 1, 1, 1, 2, 1, 2, 1, 3, 1, 1, 1, 2, 1,
+    // 0xFF
+    2, 1, 1, 1, 1, 1, 2, 1, 2, 1, 3, 1, 1, 1, 2, 1
+};
+
 
 // helper functions
 // sets flag
@@ -341,6 +448,8 @@ uint16_t fetch_word_debug(gameboy_t gameboy);
 
 // pop 2 byte integer
 uint16_t pop_word(gameboy_t* gameboy);
+// push 2 byte int to stack
+void push_word(gameboy_t* gameboy, uint16_t value);
 
 
 // main functions

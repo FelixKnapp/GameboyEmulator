@@ -23,12 +23,13 @@ if [[ "$1" == "--help" ]]; then
     echo "Usage: gb <FLAG> <ROM>"
     echo "Info: MBC3 (0x13) is not yet implemented so Pokemon games dont work"
     echo "Valid Flags: "
-    echo "--help"
-    echo "--list"
+    echo "-h"
+    echo "-l"
+    echo "-v"
     exit 0
 fi
 
-if [[ "$1" == "--list" ]]; then
+if [[ "$1" == "-l" ]]; then
     echo "All Games:"
     for game in "${GAMES[@]}"; do
         [ -e "$game" ] || continue
@@ -36,6 +37,33 @@ if [[ "$1" == "--list" ]]; then
         OUTPUT_GAME=${OUTPUT_GAME%"$PATH_SUFFIX"}
         echo "- ${OUTPUT_GAME}"
     done
+    exit 0
+fi
+
+if [[ "$1" == "-v" ]]; then
+    if [ -z "$2" ]; then
+        echo "No Valid ROM was given"
+        echo "Usage: gb -v <ROM> <TARGET>"
+        echo "Use gb -v -h for more information"
+        exit 1
+    fi
+
+    if [ -z "$3" ]; then
+        echo "No Valid target file was given"
+        echo "Usage: gb -v <ROM> <TARGET>"
+        echo "Use gb -v -h for more information"
+        exit 1
+    fi
+
+    if [[ "$2" == "-h" ]]; then
+        echo "Help: "
+        echo "Usage: gb -v <ROM> <TARGET>"
+        echo "Info: give rom file to read it into a given text file"
+        exit 0
+    fi
+
+    bin/tools/gb_to_txt "$2" "$3"
+
     exit 0
 fi
 
