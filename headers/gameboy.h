@@ -346,6 +346,18 @@ public:
     }
 };
 
+class PPU {
+public:
+    uint32_t framebuffer[144][160]{}; // RGB-Pixels
+    int ppu_cycles = 0;
+
+    void update(int cycles, MMU& mmu);
+    void render_scanline(MMU& mmu);
+    void render_background(MMU& mmu, uint8_t ly);
+    void render_sprites(MMU& mmu, uint8_t ly);
+    uint32_t get_color(uint8_t color_id, uint8_t palette_reg);
+};
+
 namespace Flag {
     constexpr uint8_t Z = 1 << 7; // Bit 7: Zero
     constexpr uint8_t N = 1 << 6; // Bit 6: Subtract
@@ -361,6 +373,7 @@ typedef struct {
     bool opcode_prefix;
     class MMU MMU;
     class Timer Timer;
+    class PPU PPU;
 } gameboy_t;
 
 const uint8_t opcode_cycles[256] {

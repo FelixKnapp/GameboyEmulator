@@ -1,3 +1,5 @@
+#!/bin/bash
+
 EMULATOR_PATH=/home/felix/Projects/Coding/GB_Emulator
 
 SELECTED_GAME=$1
@@ -26,6 +28,12 @@ if [[ "$1" == "--help" ]]; then
     echo "-h"
     echo "-l"
     echo "-v"
+    echo "build"
+    exit 0
+fi
+
+if [[ "$1" == "build" ]]; then
+    $EMULATOR_PATH/build.sh $2 $3 $4
     exit 0
 fi
 

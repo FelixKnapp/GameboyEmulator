@@ -309,7 +309,14 @@ int emulate_instructions(gameboy_t* gameboy)
             set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
             return cycles;
+
+
         // LD
+        case 0x01:
+            // LD BC, n16   LENGTH: 3                CYCLES: 12             DESC: load value in n16 into BC
+            gameboy->reg.PC++;
+            gameboy->reg.BC = fetch_word(gameboy);
+            return cycles;
         case 0x02:
             // LD [BC], A   LENGTH: 1                CYCLES: 8              DESC: load value in E into byte pointed to by [BC]
             gameboy->MMU.write(gameboy->reg.BC, gameboy->reg.A);

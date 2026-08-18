@@ -18,6 +18,7 @@ typedef class {
     public:
         SDL_Window*         window;
         SDL_Renderer*       renderer;
+        SDL_Texture*        texture;
         SDL_AudioSpec       want, have;
         SDL_AudioDeviceID   dev;
 } sdl_t;
@@ -65,6 +66,18 @@ bool init_sdl(sdl_t* sdl, config_t config)
 
     if(!sdl->renderer) {
         SDL_Log("<ERROR> SDL Renderer could not be initialized: %s\n", SDL_GetError());
+        return false;
+    }
+
+    sdl->texture = SDL_CreateTexture(
+        sdl->renderer,
+        SDL_PIXELFORMAT_ARGB8888,
+        SDL_TEXTUREACCESS_STREAMING,
+        160, 144
+    );
+
+    if(!sdl->texture) {
+        SDL_Log("<ERROR> SDL Texture could not be initialized: %s\n", SDL_GetError());
         return false;
     }
 
@@ -310,8 +323,9 @@ int main(int argc, char** argv)
     state_t state = RUNNING;
     gameboy.opcode_prefix = false;
 
+    #ifdef DEBUG
     const char* debug_file_name = "debug/debug_output.txt";
-    
+    #endif
 
     if(argc  <= 1)
     {
@@ -363,7 +377,13 @@ int main(int argc, char** argv)
             }
             #endif
             gameboy.Timer.update(cycles, gameboy.MMU);
+            gameboy.PPU.update(cycles, gameboy.MMU);
         }
+
+        // Render Screenin SDL3
+        SDL_UpdateTexture(sdl.texture, NULL, gameboy.PPU.framebuffer, 160 * sizeof(uint32_t));
+        SDL_RenderClear(sdl.renderer);
+        SDL_RenderTexture(sdl.renderer, sdl.texture, NULL, NULL);
         SDL_RenderPresent(sdl.renderer);
         
         uint64_t end_frame_time = SDL_GetPerformanceCounter();
@@ -372,6 +392,8 @@ int main(int argc, char** argv)
 
         SDL_Delay(16.67f > elapsed_time ? 16.67f - elapsed_time : 0);
     }
+
+    goto end_cleanup;
 
     end_cleanup:
     cleanup(sdl, &gameboy);
