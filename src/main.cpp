@@ -322,6 +322,7 @@ int main(int argc, char** argv)
     gameboy_t gameboy;
     state_t state = RUNNING;
     gameboy.opcode_prefix = false;
+    gameboy.debug_lines = 0;
 
     #ifdef DEBUG
     const char* debug_file_name = "debug/debug_output.txt";

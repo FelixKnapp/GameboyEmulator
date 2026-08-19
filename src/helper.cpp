@@ -8,10 +8,15 @@ void set_flag(uint8_t flag, bool condition, uint8_t& F)
         F |= flag;             // set flag
     }
     else {
-        F &= flag;             // unset flag
+        F &= ~flag;             // unset flag
     }
 
     F &= 0xF0;                 // set lowest 4 bits to 0
+}
+
+// get flag value (true or false)
+bool get_flag(uint8_t flag, uint8_t F) {
+    return (F & flag) != 0;
 }
 
 // reads byte at PC and increments PC after
@@ -35,13 +40,6 @@ void push_word(gameboy_t* gameboy, uint16_t value) {
     gameboy->MMU.write(gameboy->reg.SP, (value >> 8) & 0xFF); // MSB
     gameboy->reg.SP--;
     gameboy->MMU.write(gameboy->reg.SP, value & 0xFF);        // LSB
-}
-
-uint16_t fetch_word_debug(gameboy_t gameboy)
-{
-    uint8_t low = gameboy.MMU.read(gameboy.reg.PC++);
-    uint8_t high = gameboy.MMU.read(gameboy.reg.PC++);
-    return (static_cast<uint16_t>(high) << 8) | low;
 }
 
 uint16_t pop_word(gameboy_t* gameboy) {

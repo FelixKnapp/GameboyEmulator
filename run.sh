@@ -28,6 +28,7 @@ if [[ "$1" == "--help" ]]; then
     echo "-h"
     echo "-l"
     echo "-v"
+    echo "-d"
     echo "build"
     exit 0
 fi
@@ -45,6 +46,12 @@ if [[ "$1" == "-l" ]]; then
         OUTPUT_GAME=${OUTPUT_GAME%"$PATH_SUFFIX"}
         echo "- ${OUTPUT_GAME}"
     done
+    exit 0
+fi
+
+if [[ "$1" ==  "-d" ]]; then
+    echo "Unimplemented opcodes: "
+    $EMULATOR_PATH/debug_errors.sh
     exit 0
 fi
 

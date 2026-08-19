@@ -6,6 +6,7 @@
 #include <fstream>
 #include <filesystem>
 #include <string>
+#include <cstdint>
 
 #include <SDL3/SDL.h>
 
@@ -370,6 +371,7 @@ typedef struct {
     std::string save_state_path;
     registers_t reg;
     bool opcode_prefix;
+    long long unsigned debug_lines;
     class MMU MMU;
     class Timer Timer;
     class PPU PPU;
@@ -449,6 +451,8 @@ const std::vector<uint8_t> opcode_lengths = {
 // helper functions
 // sets flag
 void set_flag(uint8_t flag, bool condition, uint8_t& F);
+
+bool get_flag(uint8_t flag, uint8_t F);
 
 // reads byte at PC and increments PC after
 uint8_t fetch_byte(gameboy_t* gameboy);
