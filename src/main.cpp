@@ -363,6 +363,7 @@ int main(int argc, char** argv)
     // main emulator loop
     while(state != STOPPED)
     {
+        // TODO: implement inpit
         handle_input(&state);
 
         if (state == PAUSED) continue;
@@ -378,6 +379,8 @@ int main(int argc, char** argv)
             #endif
             gameboy.Timer.update(cycles, gameboy.MMU);
             gameboy.PPU.update(cycles, gameboy.MMU);
+            // TODO: implement interrupts
+            // handle_interrupts
         }
 
         // Render Screenin SDL3

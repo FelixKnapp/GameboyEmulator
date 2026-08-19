@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <string>
 
-
 #include <SDL3/SDL.h>
 
 const uint16_t hram_offset = 0xFF00;
