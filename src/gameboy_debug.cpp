@@ -1,0 +1,328 @@
+#include <gameboy.h>
+
+#ifndef DEBUG
+    #define DEBUG
+#endif
+
+#ifdef DEBUG
+// print debug output for gameboy opcodes into file
+bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_file_name) 
+{
+    static int times_failed = 0;
+    uint8_t opcode = gameboy.MMU.read(gameboy.reg.PC);
+    FILE* debug_output_file = fopen(debug_file_name, "a");
+    uint8_t length = opcode_lengths.at(opcode);
+
+    gameboy.debug_lines++;
+
+    if(gameboy.opcode_prefix) 
+    {
+        fprintf(debug_output_file, "Line: %lld, Opcode: 0x%02X, Adress: 0x%04X, Length: 1 Byte,  ", gameboy.debug_lines, opcode, gameboy.reg.PC);
+
+        switch(opcode) 
+        {
+            // SLA
+            case 0x23:
+                fprintf(debug_output_file, "Desc: SLA E");
+                break;
+            // RES
+            case 0x87:
+                fprintf(debug_output_file, "Desc: RES 0, A");
+                break;
+
+            default:
+                fprintf(debug_output_file, "Desc: unknown or unimplemented opcode");
+                times_failed++;
+                if(times_failed >= 3) {
+                    fprintf(debug_output_file, ", PREFIXED\n");
+                    fclose(debug_output_file);
+                    return false;
+                }
+                break;
+        }
+        
+        fprintf(debug_output_file, ", PREFIXED\n");
+        fclose(debug_output_file);
+        return true;
+    }
+    
+    fprintf(debug_output_file, "Line: %lld, Opcode: 0x%02X, Adress: 0x%04X, Length: %d Bytes, ", gameboy.debug_lines, opcode, gameboy.reg.PC, length);
+
+    switch(opcode) 
+    {
+        // miscellaneous
+        case 0x00:
+            fprintf(debug_output_file, "Desc: NOP\n");
+            break;
+        case 0x2F:
+            fprintf(debug_output_file, "Desc: CPL\n");
+            break;
+
+        // PREFIX
+        case 0xCB: 
+            fprintf(debug_output_file, "Desc: PREFIX\n");
+            break;
+
+        // INC
+        case 0x03:
+            fprintf(debug_output_file, "Desc: INC BC\n");
+            break;
+        case 0x04:
+            fprintf(debug_output_file, "Desc: INC B\n");
+            break;
+        case 0x13:
+            fprintf(debug_output_file, "Desc: INC DE\n");
+            break;
+        case 0x23:
+            fprintf(debug_output_file, "Desc: INC HL\n");
+            break;
+        case 0x3C:
+            fprintf(debug_output_file, "Desc: INC A\n");
+            break;
+        case 0x0C:
+            fprintf(debug_output_file, "Desc: INC C\n");
+            break;
+
+        // DEC
+        case 0x05:
+            fprintf(debug_output_file, "Desc: DEC B\n");
+            break;
+        case 0x0B:
+            fprintf(debug_output_file, "Desc: DEC BC\n");
+            break;
+        case 0x1B:
+            fprintf(debug_output_file, "Desc: DEC DE\n");
+            break;
+        case 0x3D:
+            fprintf(debug_output_file, "Desc: DEC A\n");
+            break;
+
+        // ADD
+        case 0x19:
+            fprintf(debug_output_file, "Desc: ADD HL, DE\n");
+            break;      
+        
+        // AND
+        case 0xE6:
+            fprintf(debug_output_file, "Desc: AND A, n8\n");
+            break;       
+            
+        // OR
+        case 0xB0:
+            fprintf(debug_output_file, "Desc: OR A, B\n");
+            break; 
+        case 0xB1:
+            fprintf(debug_output_file, "Desc: OR A, C\n");
+            break; 
+        case 0xB2:
+            fprintf(debug_output_file, "Desc: OR A, D\n");
+            break; 
+        case 0xB3:
+            fprintf(debug_output_file, "Desc: OR A, E\n");
+            break; 
+        case 0xB4:
+            fprintf(debug_output_file, "Desc: OR A, H\n");
+            break; 
+        case 0xB5:
+            fprintf(debug_output_file, "Desc: OR A, L\n");
+            break; 
+
+        // XOR
+        case 0xAF:
+            fprintf(debug_output_file, "Desc: XOR A, A\n");
+            break;  
+
+        // LD
+        case 0x01:
+            fprintf(debug_output_file, "Desc: LD BC, n16\n");
+            break;
+        case 0x02:
+            fprintf(debug_output_file, "Desc: LD [BC], A\n");
+            break;
+        case 0x06:
+            fprintf(debug_output_file, "Desc: LD B, n8\n");
+            break;
+        case 0x0A:
+            fprintf(debug_output_file, "Desc: LD A, [BC]\n");
+            break;
+        case 0x0E:
+            fprintf(debug_output_file, "Desc: LD C, n8\n");
+            break;
+        case 0x11:
+            fprintf(debug_output_file, "Desc: LD DE, n16\n");
+            break;
+        case 0x12:
+            fprintf(debug_output_file, "Desc: LD [DE], A\n");
+            break;
+        case 0x16:
+            fprintf(debug_output_file, "Desc: LD D, n8\n");
+            break;
+        case 0x21:
+            fprintf(debug_output_file, "Desc: LD HL, n16\n");
+            break;
+        case 0x22:
+            fprintf(debug_output_file, "Desc: LD [HL+], A\n");
+            break;
+        case 0x2A:
+            fprintf(debug_output_file, "Desc: LD A, [HL+]\n");
+            break;
+        case 0x31:
+            fprintf(debug_output_file, "Desc: LD SP, n16\n");
+            break;
+        case 0x36:
+            fprintf(debug_output_file, "Desc: LD [HL], n8\n");
+            break;
+        case 0x3E:
+            fprintf(debug_output_file, "Desc: LD A, n8\n");
+            break;
+        case 0x44:
+            fprintf(debug_output_file, "Desc: LD B, H\n");
+            break;
+        case 0x4F:
+            fprintf(debug_output_file, "Desc: LD C, A\n");
+            break;
+        case 0x53:
+            fprintf(debug_output_file, "Desc: LD D, E\n");
+            break;
+        case 0x56:
+            fprintf(debug_output_file, "Desc: LD D, [HL]\n");
+            break;
+        case 0x57:
+            fprintf(debug_output_file, "Desc: LD D, A\n");
+            break;
+        case 0x5C:
+            fprintf(debug_output_file, "Desc: LD E, H\n");
+            break;
+        case 0x5E:
+            fprintf(debug_output_file, "Desc: LD E, [HL]\n");
+            break;
+        case 0x5F:
+            fprintf(debug_output_file, "Desc: LD E, A\n");
+            break;
+        case 0x60:
+            fprintf(debug_output_file, "Desc: LD H, B\n");
+            break;
+        case 0x73:
+            fprintf(debug_output_file, "Desc: LD [HL], E\n");
+            break;
+        case 0x78:
+            fprintf(debug_output_file, "Desc: LD A, B\n");
+            break;
+        case 0x79:
+            fprintf(debug_output_file, "Desc: LD A, C\n");
+            break;
+        case 0x7A:
+            fprintf(debug_output_file, "Desc: LD A, D\n");
+            break;
+        case 0x7B:
+            fprintf(debug_output_file, "Desc: LD A, E\n");
+            break;
+        case 0xE0:
+            fprintf(debug_output_file, "Desc: LDH [a8], A\n");
+            break;
+        case 0xE2:
+            fprintf(debug_output_file, "Desc: LDH [C], A\n");
+            break;
+        case 0xEA:
+            fprintf(debug_output_file, "Desc: LD [a16], A\n");
+            break;
+        case 0xF0:
+            fprintf(debug_output_file, "Desc: LDH A, [a8]\n");
+            break;
+        case 0xF2:
+            fprintf(debug_output_file, "Desc: LDH A, [C]\n");
+            break;
+        case 0xFA:
+            fprintf(debug_output_file, "Desc: LD A, [a16]\n");
+            break;
+
+        // CP
+        case 0xB9:
+            fprintf(debug_output_file, "Desc: CP A, C\n");
+            break;
+        case 0xFE:
+            fprintf(debug_output_file, "Desc: CP A, n8\n");
+            break;
+
+        // CALL
+        case 0xCD:
+            fprintf(debug_output_file, "Desc: CALL n16\n");
+            break;
+
+        // RST
+        case 0xCF:
+            fprintf(debug_output_file, "Desc: RST 0x0008\n");
+            break;
+        case 0xDF:
+            fprintf(debug_output_file, "Desc: RST 0x0018\n");
+            break;
+        case 0xFF:
+            fprintf(debug_output_file, "Desc: RST 0x0038\n");
+            break;
+
+        // RET
+        case 0xC9:
+            fprintf(debug_output_file, "Desc: RET\n");
+            break;
+        case 0xD0:
+            fprintf(debug_output_file, "Desc: RET NC\n");
+            break;
+
+        // PUSH
+        case 0xC5:
+            fprintf(debug_output_file, "Desc: POP BC\n");
+            break;
+        case 0xD5:
+            fprintf(debug_output_file, "Desc: POP DE\n");
+            break;
+        case 0xE5:
+            fprintf(debug_output_file, "Desc: POP HL\n");
+            break;
+        case 0xF5:
+            fprintf(debug_output_file, "Desc: POP AF\n");
+            break;
+        
+        // POP
+        case 0xC1:
+            fprintf(debug_output_file, "Desc: POP BC\n");
+            break;
+        case 0xD1:
+            fprintf(debug_output_file, "Desc: POP DE\n");
+            break;
+        case 0xE1:
+            fprintf(debug_output_file, "Desc: POP HL\n");
+            break;
+        case 0xF1:
+            fprintf(debug_output_file, "Desc: POP AF\n");
+            break;
+
+        // JP
+        case 0xC3:
+            fprintf(debug_output_file, "Desc: JP n16\n");
+            break;
+        case 0xCA:
+            fprintf(debug_output_file, "Desc: JP Z n16\n");
+            break;
+        case 0xE9:
+            fprintf(debug_output_file, "Desc: JP HL\n");
+            break;
+
+        // JR 
+        case 0x20:
+            fprintf(debug_output_file, "Desc: JR NZ e8\n");
+            break;
+        
+        default:
+            fprintf(debug_output_file, "Desc: unknown or unimplemented opcode\n");
+            times_failed++;
+            if(times_failed >= 3) {
+                fclose(debug_output_file);
+                return false;
+            }
+            break;
+    }
+
+    fclose(debug_output_file);
+    return true;
+}
+#endif

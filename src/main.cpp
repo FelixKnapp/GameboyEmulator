@@ -39,6 +39,13 @@ typedef enum {
     STOPPED
 } state_t;
 
+void get_user_args(config_t* config) 
+{
+    printf("Please enter the scale factor: (original resolution: 160*144): ");
+    scanf( "%hhd", &config->scale_factor);
+    return;
+}
+
 
 void set_configs(config_t* config)
 {
@@ -46,10 +53,10 @@ void set_configs(config_t* config)
     {
         .window_width = 160,
         .window_height = 144,
-        .scale_factor = 8,
-        .fg_colour = 0xFFFFFFFF,     // white
+        .scale_factor = config->scale_factor,
+        .fg_colour = 0xFFFFFFFF,     // white but doesnt really matter cause of PPU handling the colour
         .bg_colour = 0x000000FF,     // black
-        .pixel_outlines = false,
+        .pixel_outlines = false,     // not yet implemented
     };
 }
 
@@ -80,6 +87,8 @@ bool init_sdl(sdl_t* sdl, config_t config)
         SDL_Log("<ERROR> SDL Texture could not be initialized: %s\n", SDL_GetError());
         return false;
     }
+
+    SDL_SetTextureScaleMode(sdl->texture, SDL_SCALEMODE_NEAREST);
 
     return true;
 }
@@ -337,6 +346,8 @@ int main(int argc, char** argv)
     {
         SDL_Log("Too many roms\n");
     }
+
+    get_user_args(&config);
 
     set_configs(&config);
 

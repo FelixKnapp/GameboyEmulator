@@ -1,290 +1,5 @@
 #include <gameboy.h>
 
-#ifndef DEBUG
-    #define DEBUG
-#endif
-
-#ifdef DEBUG
-// print debug output for gameboy opcodes into file
-bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_file_name) 
-{
-    static int times_failed = 0;
-    uint8_t opcode = gameboy.MMU.read(gameboy.reg.PC);
-    FILE* debug_output_file = fopen(debug_file_name, "a");
-    uint8_t length = opcode_lengths.at(opcode);
-
-    gameboy.debug_lines++;
-
-    if(gameboy.opcode_prefix) 
-    {
-        fprintf(debug_output_file, "Line: %lld, Opcode: 0x%02X, Adress: 0x%04X, Length: 1 Byte,  ", gameboy.debug_lines, opcode, gameboy.reg.PC);
-
-        switch(opcode) 
-        {
-            // SLA
-            case 0x23:
-                fprintf(debug_output_file, "Desc: SLA E");
-                break;
-            // RES
-            case 0x87:
-                fprintf(debug_output_file, "Desc: RES 0, A");
-                break;
-
-            default:
-                fprintf(debug_output_file, "Desc: unknown or unimplemented opcode");
-                times_failed++;
-                if(times_failed >= 3) {
-                    fprintf(debug_output_file, ", PREFIXED\n");
-                    fclose(debug_output_file);
-                    return false;
-                }
-                break;
-        }
-        
-        fprintf(debug_output_file, ", PREFIXED\n");
-        fclose(debug_output_file);
-        return true;
-    }
-    
-    fprintf(debug_output_file, "Line: %lld, Opcode: 0x%02X, Adress: 0x%04X, Length: %d Bytes, ", gameboy.debug_lines, opcode, gameboy.reg.PC, length);
-
-    switch(opcode) 
-    {
-        // miscellaneous
-        case 0x00:
-            fprintf(debug_output_file, "Desc: NOP\n");
-            break;
-        case 0x2F:
-            fprintf(debug_output_file, "Desc: CPL\n");
-            break;
-
-        // PREFIX
-        case 0xCB: 
-            fprintf(debug_output_file, "Desc: PREFIX\n");
-            break;
-
-        // INC
-        case 0x03:
-            fprintf(debug_output_file, "Desc: INC BC\n");
-            break;
-        case 0x04:
-            fprintf(debug_output_file, "Desc: INC B\n");
-            break;
-        case 0x23:
-            fprintf(debug_output_file, "Desc: INC HL\n");
-            break;
-        case 0x3C:
-            fprintf(debug_output_file, "Desc: INC A\n");
-            break;
-        case 0x0C:
-            fprintf(debug_output_file, "Desc: INC C\n");
-            break;
-
-        // DEC
-        case 0x05:
-            fprintf(debug_output_file, "Desc: DEC B\n");
-            break;
-        case 0x0B:
-            fprintf(debug_output_file, "Desc: DEC BC\n");
-            break;
-
-        // ADD
-        case 0x19:
-            fprintf(debug_output_file, "Desc: ADD HL, DE\n");
-            break;      
-        
-        // AND
-        case 0xE6:
-            fprintf(debug_output_file, "Desc: AND A, n8\n");
-            break;       
-            
-        // OR
-        case 0xB0:
-            fprintf(debug_output_file, "Desc: OR A, B\n");
-            break; 
-        case 0xB1:
-            fprintf(debug_output_file, "Desc: OR A, C\n");
-            break; 
-
-        // XOR
-        case 0xAF:
-            fprintf(debug_output_file, "Desc: XOR A, A\n");
-            break;  
-
-        // LD
-        case 0x01:
-            fprintf(debug_output_file, "Desc: LD BC, n16\n");
-            break;
-        case 0x02:
-            fprintf(debug_output_file, "Desc: LD [BC], A\n");
-            break;
-        case 0x06:
-            fprintf(debug_output_file, "Desc: LD B, n8\n");
-            break;
-        case 0x0A:
-            fprintf(debug_output_file, "Desc: LD A, [BC]\n");
-            break;
-        case 0x0E:
-            fprintf(debug_output_file, "Desc: LD C, n8\n");
-            break;
-        case 0x12:
-            fprintf(debug_output_file, "Desc: LD [DE], A\n");
-            break;
-        case 0x16:
-            fprintf(debug_output_file, "Desc: LD D, n8\n");
-            break;
-        case 0x21:
-            fprintf(debug_output_file, "Desc: LD HL, n16\n");
-            break;
-        case 0x22:
-            fprintf(debug_output_file, "Desc: LD [HL+], A\n");
-            break;
-        case 0x2A:
-            fprintf(debug_output_file, "Desc: LD A, [HL+]\n");
-            break;
-        case 0x31:
-            fprintf(debug_output_file, "Desc: LD SP, n16\n");
-            break;
-        case 0x3E:
-            fprintf(debug_output_file, "Desc: LD A, n8\n");
-            break;
-        case 0x44:
-            fprintf(debug_output_file, "Desc: LD B, H\n");
-            break;
-        case 0x4F:
-            fprintf(debug_output_file, "Desc: LD C, A\n");
-            break;
-        case 0x53:
-            fprintf(debug_output_file, "Desc: LD D, E\n");
-            break;
-        case 0x56:
-            fprintf(debug_output_file, "Desc: LD D, [HL]\n");
-            break;
-        case 0x57:
-            fprintf(debug_output_file, "Desc: LD D, A\n");
-            break;
-        case 0x5C:
-            fprintf(debug_output_file, "Desc: LD E, H\n");
-            break;
-        case 0x5E:
-            fprintf(debug_output_file, "Desc: LD E, [HL]\n");
-            break;
-        case 0x5F:
-            fprintf(debug_output_file, "Desc: LD E, A\n");
-            break;
-        case 0x60:
-            fprintf(debug_output_file, "Desc: LD H, B\n");
-            break;
-        case 0x73:
-            fprintf(debug_output_file, "Desc: LD [HL], E\n");
-            break;
-        case 0x78:
-            fprintf(debug_output_file, "Desc: LD A, B\n");
-            break;
-        case 0x79:
-            fprintf(debug_output_file, "Desc: LD A, C\n");
-            break;
-        case 0x7A:
-            fprintf(debug_output_file, "Desc: LD A, D\n");
-            break;
-        case 0xE0:
-            fprintf(debug_output_file, "Desc: LDH [a8], A\n");
-            break;
-        case 0xE2:
-            fprintf(debug_output_file, "Desc: LDH [C], A\n");
-            break;
-        case 0xEA:
-            fprintf(debug_output_file, "Desc: LD [a16], A\n");
-            break;
-        case 0xF0:
-            fprintf(debug_output_file, "Desc: LDH A, [a8]\n");
-            break;
-        case 0xF2:
-            fprintf(debug_output_file, "Desc: LDH A, [C]\n");
-            break;
-        case 0xFA:
-            fprintf(debug_output_file, "Desc: LD A, [a16]\n");
-            break;
-
-        // CP
-        case 0xFE:
-            fprintf(debug_output_file, "Desc: CP A, n8\n");
-            break;
-
-        // CALL
-        case 0xCD:
-            fprintf(debug_output_file, "Desc: CALL n16\n");
-            break;
-
-        // RST
-        case 0xCF:
-            fprintf(debug_output_file, "Desc: RST 0x0008\n");
-            break;
-        case 0xDF:
-            fprintf(debug_output_file, "Desc: RST 0x0018\n");
-            break;
-        case 0xFF:
-            fprintf(debug_output_file, "Desc: RST 0x0038\n");
-            break;
-
-        // RET
-        case 0xC9:
-            fprintf(debug_output_file, "Desc: RET\n");
-            break;
-        case 0xD0:
-            fprintf(debug_output_file, "Desc: RET NC\n");
-            break;
-
-        // PUSH
-        case 0xC5:
-            fprintf(debug_output_file, "Desc: POP BC\n");
-            break;
-        case 0xD5:
-            fprintf(debug_output_file, "Desc: POP DE\n");
-            break;
-        case 0xE5:
-            fprintf(debug_output_file, "Desc: POP HL\n");
-            break;
-        case 0xF5:
-            fprintf(debug_output_file, "Desc: POP AF\n");
-            break;
-        
-        // POP
-        case 0xE1:
-            fprintf(debug_output_file, "Desc: POP HL\n");
-            break;
-
-        // JP
-        case 0xC3:
-            fprintf(debug_output_file, "Desc: JP n16\n");
-            break;
-        case 0xCA:
-            fprintf(debug_output_file, "Desc: JP Z n16\n");
-            break;
-        case 0xE9:
-            fprintf(debug_output_file, "Desc: JP HL\n");
-            break;
-
-        // JR 
-        case 0x20:
-            fprintf(debug_output_file, "Desc: JR NZ e8\n");
-            break;
-        
-        default:
-            fprintf(debug_output_file, "Desc: unknown or unimplemented opcode\n");
-            times_failed++;
-            if(times_failed >= 3) {
-                fclose(debug_output_file);
-                return false;
-            }
-            break;
-    }
-
-    fclose(debug_output_file);
-    return true;
-}
-#endif
-
 // TODO: implement all opcodes
 
 // emulate gameboy opcodes and return T-cycles
@@ -363,6 +78,10 @@ int emulate_instructions(gameboy_t* gameboy)
             set_flag(Flag::H, half_carry, gameboy->reg.F);
             return cycles;
         }
+        case 0x13:
+            // INC BC       LENGTH: 1                CYCLES: 8               DESC: increments BC
+            gameboy->reg.DE++;
+            return cycles;
         case 0x23:
             // INC HL       LENGTH: 1                CYCLES: 8               DESC: increments HL
             gameboy->reg.HL++;
@@ -393,7 +112,7 @@ int emulate_instructions(gameboy_t* gameboy)
 
         //* ---------------------------------------------DEC---------------------------------------------
         case 0x05: {
-            // DEC B       LENGTH: 1                CYCLES: 8               DESC: decrements B
+            // DEC B        LENGTH: 1                CYCLES: 8               DESC: decrements B
             bool half_carry = ((gameboy->reg.B & 0x0F) == 0);
             gameboy->reg.B--;
 
@@ -403,10 +122,23 @@ int emulate_instructions(gameboy_t* gameboy)
             return cycles;
         }
         case 0x0B:
-            // DEC BC        LENGTH: 1                CYCLES: 4               DESC: decrements BC
+            // DEC BC       LENGTH: 1                CYCLES: 4               DESC: decrements BC
             gameboy->reg.BC--;
             return cycles;
+        case 0x1B:
+            // DEC DE       LENGTH: 1                CYCLES: 4               DESC: decrements DE
+            gameboy->reg.DE--;
+            return cycles;
+        case 0x3D: {
+            // DEC A        LENGTH: 1                CYCLES: 8               DESC: decrements B
+            bool half_carry = ((gameboy->reg.A & 0x0F) == 0);
+            gameboy->reg.A--;
 
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+            return cycles;
+        }
 
         //* ---------------------------------------------ADD--------------------------------------------- 
         case 0x19: {
@@ -453,6 +185,38 @@ int emulate_instructions(gameboy_t* gameboy)
             set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
             return cycles;
+        case 0xB2:
+            // OR A, D      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with D
+            gameboy->reg.A |= gameboy->reg.D;
+            set_flag(Flag::C, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            return cycles;
+        case 0xB3:
+            // OR A, E      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with E
+            gameboy->reg.A |= gameboy->reg.E;
+            set_flag(Flag::C, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            return cycles;
+        case 0xB4:
+            // OR A, H      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with H
+            gameboy->reg.A |= gameboy->reg.H;
+            set_flag(Flag::C, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            return cycles;
+        case 0xB5:
+            // OR A, L      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with L
+            gameboy->reg.A |= gameboy->reg.L;
+            set_flag(Flag::C, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            return cycles;
             
 
         //* ---------------------------------------------XOR---------------------------------------------
@@ -487,8 +251,12 @@ int emulate_instructions(gameboy_t* gameboy)
             // LD C, n8     LENGTH: 2                CYCLES: 8              DESC: load value n8 into register C
             gameboy->reg.C = fetch_byte(gameboy);
             return cycles;
+        case 0x11:
+            // LD DE, n16   LENGTH: 3                CYCLES: 12             DESC: load value in n16 into DE
+            gameboy->reg.DE = fetch_word(gameboy);
+            return cycles;
         case 0x12:
-            // LD [BC], A   LENGTH: 1                CYCLES: 8              DESC: load value in E into byte pointed to by [BC]
+            // LD [DE], A   LENGTH: 1                CYCLES: 8              DESC: load value in E into byte pointed to by [DE]
             gameboy->MMU.write(gameboy->reg.DE, gameboy->reg.A);
             return cycles;
         case 0x16:
@@ -513,8 +281,12 @@ int emulate_instructions(gameboy_t* gameboy)
             // LD SP, n16   LENGTH: 3                CYCLES: 12             DESC: load value n16 into Stack Pointer
             gameboy->reg.SP = fetch_word(gameboy);
             return cycles;
+        case 0x36:
+            // LD [HL], n8  LENGTH: 2                CYCLES: 12             DESC: load value in n8 into byte pointed to in [HL]
+            gameboy->MMU.write(gameboy->reg.HL, fetch_byte(gameboy));
+            return cycles;
         case 0x3E:
-            // LD A, n8      LENGTH: 2               CYCLES: 8              DESC: load value n8 into register A
+            // LD A, n8     LENGTH: 2                CYCLES: 8              DESC: load value n8 into register A
             gameboy->reg.A = fetch_byte(gameboy);
             return cycles;
         case 0x44:
@@ -569,6 +341,10 @@ int emulate_instructions(gameboy_t* gameboy)
             // LD A, D      LENGTH: 1                CYCLES: 4              DESC: load value in D into A
             gameboy->reg.A = gameboy->reg.D;
             return cycles;
+        case 0x7B:
+            // LD A, E      LENGTH: 1                CYCLES: 4              DESC: load value in E into A
+            gameboy->reg.A = gameboy->reg.E;
+            return cycles;
         case 0xE0: {
             // LDH [a8], A  LENGTH  2                CYCLES: 12             DESC: load value in register A into byte at address $FF00 + a8
             uint16_t a8 = fetch_byte(gameboy) + hram_offset;
@@ -604,8 +380,18 @@ int emulate_instructions(gameboy_t* gameboy)
 
 
         //* ---------------------------------------------CP---------------------------------------------
+        case 0xB9: {
+            // CP A, C      LENGTH: 2                CYCLES: 4              DESC: compare A and C, subtract C from A, set flags, discard result
+            uint8_t result = gameboy->reg.A - gameboy->reg.C;
+
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, (gameboy->reg.A & 0x0F) < (gameboy->reg.C & 0x0F), gameboy->reg.F);
+            set_flag(Flag::C, (gameboy->reg.C > gameboy->reg.A), gameboy->reg.F);
+            set_flag(Flag::Z, result == 0, gameboy->reg.F);
+            return cycles;
+        }
         case 0xFE: {
-            // CP A, n8     LENGTH: 2                CYCLES: 8              DESC: compare register A and n8, subtract n8 from register A, set flags
+            // CP A, n8     LENGTH: 2                CYCLES: 8              DESC: compare register A and n8, subtract n8 from register A, set flags, discard result
             uint8_t n8 = fetch_byte(gameboy);
 
             set_flag(Flag::N, true, gameboy->reg.F);
@@ -686,9 +472,21 @@ int emulate_instructions(gameboy_t* gameboy)
 
 
         //* ---------------------------------------------POP---------------------------------------------
+        case 0xC1:
+            // POP BC       LENGTH: 1                CYCLES: 12              DESC: Pop BC from stack
+            gameboy->reg.BC = pop_word(gameboy);
+            return cycles;
+        case 0xD1:
+            // POP DE       LENGTH: 1                CYCLES: 12              DESC: Pop DE from stack
+            gameboy->reg.DE = pop_word(gameboy);
+            return cycles;
         case 0xE1:
             // POP HL       LENGTH: 1                CYCLES: 12              DESC: Pop HL from stack
             gameboy->reg.HL = pop_word(gameboy);
+            return cycles;
+        case 0xF1:
+            // POP AF       LENGTH: 1                CYCLES: 12              DESC: Pop AF from stack
+            gameboy->reg.AF = pop_word(gameboy);
             return cycles;
 
 

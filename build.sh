@@ -9,9 +9,17 @@ if [[ "$1" == "--help" ]]; then
     echo "Usage: gb build <FLAGS>"
     echo "Default Color is gray"
     echo "Color has to be in uppercase Letters otherwise it defaults to gray"
+    echo ""
     echo "Valid Flags: "
     echo "-d"
     echo "-c <COLOR>"
+    echo ""
+    echo "Valid Colors:"
+    echo "GREEN"
+    echo "YELLOW"
+    echo "RED"
+    echo "BLUE"
+    echo "NO_COLOR"
     exit 0
 fi
 
