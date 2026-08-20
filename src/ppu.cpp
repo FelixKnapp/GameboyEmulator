@@ -1,36 +1,103 @@
 #include <gameboy.h>
 
+void PPU::request_stat_interrupt(MMU& mmu) 
+{
+    uint8_t if_reg = mmu.read(0xFF0F);
+    mmu.write(0xFF0F, if_reg | (1 << 1)); // Bit 1 = LCD STAT Interrupt
+}
+
+void PPU::check_stat_interrupt(MMU& mmu, uint8_t current_mode) {
+    uint8_t stat = mmu.read(0xFF41);
+    uint8_t ly = mmu.read(0xFF44);
+    uint8_t lyc = mmu.read(0xFF45);
+
+    // Bit 2 (LYC == LY Coincidence Flag) 
+    if (ly == lyc) {
+        stat |= (1 << 2);
+    } else {
+        stat &= ~(1 << 2);
+    }
+    mmu.write(0xFF41, stat);
+
+    bool trigger = false;
+    if ((current_mode == HBLANK && (stat & (1 << 3))) ||
+        (current_mode == VBLANK && (stat & (1 << 4))) ||
+        (current_mode == OAM_SEARCH && (stat & (1 << 5))) ||
+        ((ly == lyc) && (stat & (1 << 6)))) {
+        trigger = true;
+    }
+
+    if (trigger && !stat_line_high) {
+        request_stat_interrupt(mmu);
+    }
+
+    stat_line_high = trigger;
+}
+
+void PPU::change_mode(uint8_t new_mode, MMU& mmu) 
+{
+    this->mode = new_mode;
+    
+    uint8_t stat = mmu.read(0xFF41);
+    stat = (stat & 0xFC) | (new_mode & 0x03);
+    mmu.write(0xFF41, stat);
+
+    // check if new mode should activate stat interrupt
+    check_stat_interrupt(mmu, new_mode);
+}
+
 void PPU::update(int cycles, MMU& mmu) {
     uint8_t lcdc = mmu.read(0xFF40);
     
-    // If Display is off, reset LY
     if (!(lcdc & 0x80)) {
-        mmu.write(0xFF44, 0);
+        mmu.write(0xFF44, 0); 
         ppu_cycles = 0;
+        if (this->mode != HBLANK) {
+            // manual mode changing to avoid bugs
+            this->mode = HBLANK;
+            uint8_t stat = mmu.read(0xFF41);
+            mmu.write(0xFF41, stat & 0xFC);
+        }
         return;
     }
 
     ppu_cycles += cycles;
+    uint8_t ly = mmu.read(0xFF44);
+
+    // Normale rendering
+    if (ly < 144) {
+        if (ppu_cycles < 80) {
+            if (mode != OAM_SEARCH) change_mode(OAM_SEARCH, mmu);
+        } 
+        else if (ppu_cycles < 80 + 172) {
+            if (mode != TRANSFER) change_mode(TRANSFER, mmu);
+        } 
+        else {
+            if (mode != HBLANK) {
+                change_mode(HBLANK, mmu);
+                render_scanline(mmu);
+            }
+        }
+    }
 
     if (ppu_cycles >= 456) {
         ppu_cycles -= 456;
-        
-        uint8_t ly = mmu.read(0xFF44);
         ly++;
-        
+        mmu.write(0xFF44, ly);
+
         if (ly == 144) {
-            // V-Blank Interrupt
+            change_mode(VBLANK, mmu);
+            
+            // V-Blank Interrupt request
             uint8_t if_reg = mmu.read(0xFF0F);
             mmu.write(0xFF0F, if_reg | (1 << 0));
         } else if (ly > 153) {
-            ly = 0; // New frame
+            mmu.write(0xFF44, 0); // New Frame
+            change_mode(OAM_SEARCH, mmu);
         }
 
-        mmu.write(0xFF44, ly); 
-
-        if (ly < 144) {
-            render_scanline(mmu);
-        }
+        // LY == LYC Check
+        check_stat_interrupt(mmu, mode);
     }
 }
 
@@ -40,7 +107,8 @@ void PPU::render_scanline(MMU& mmu) {
     render_sprites(mmu, ly);
 }
 
-uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg) {
+uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg) 
+{
     uint8_t shade = (palette_reg >> (color_id * 2)) & 0x03;
     switch (shade) {
         #if defined(GREEN)
@@ -73,7 +141,8 @@ uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg) {
     return 0xFFFFFFFF;
 }
 
-void PPU::render_background(MMU& mmu, uint8_t ly) {
+void PPU::render_background(MMU& mmu, uint8_t ly) 
+{
     uint8_t lcdc = mmu.read(0xFF40);
     if (!(lcdc & 0x01)) return; // BG deactivated
 
@@ -113,7 +182,8 @@ void PPU::render_background(MMU& mmu, uint8_t ly) {
     }
 }
 
-void PPU::render_sprites(MMU& mmu, uint8_t ly) {
+void PPU::render_sprites(MMU& mmu, uint8_t ly) 
+{
     uint8_t lcdc = mmu.read(0xFF40);
     if (!(lcdc & 0x02)) return; // Sprites deactivated
 

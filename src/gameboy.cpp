@@ -11,6 +11,10 @@ int emulate_instructions(gameboy_t* gameboy)
 
     gameboy->reg.PC++;
     
+
+
+
+
     // all prefixed opcodes have length 1
     if(gameboy->opcode_prefix) 
     {
@@ -20,7 +24,7 @@ int emulate_instructions(gameboy_t* gameboy)
         {
             //* ---------------------------------------------SLA---------------------------------------------
             case 0x23: {
-                // SLA E                                                    DESC: shift all bits of E left by one, most significant bit gets masked off into flag C
+                // SLA E                    DESC: shift all bits of E left by one, most significant bit gets masked off into flag C
                 bool carry_flag = (gameboy->reg.E & 0x80) >> 7;
                 gameboy->reg.E = (gameboy->reg.E << 1) & 0xFF;
 
@@ -32,7 +36,7 @@ int emulate_instructions(gameboy_t* gameboy)
             }
             //* ---------------------------------------------RES---------------------------------------------
             case 0x87:
-                // RES 0, A                                                 DESC: set bit 0 of reg A to 0
+                // RES 0, A                 DESC: set bit 0 of reg A to 0
                 gameboy->reg.A &= ~(1 << 0);
                 break;
 
@@ -44,6 +48,9 @@ int emulate_instructions(gameboy_t* gameboy)
         }
     }
 
+
+
+
     switch(opcode) 
     {
         //* ---------------------------------------------miscellaneous---------------------------------------------
@@ -53,6 +60,15 @@ int emulate_instructions(gameboy_t* gameboy)
         case 0x2F:
             // CPL          LENGTH: 1               CYCLES: 4                DESC: inverts register A (bitwisse not)  
             gameboy->reg.A = ~gameboy->reg.A;
+            return cycles;
+        
+        case 0xF3:
+            // DI           LENGTH: 1               CYCLES: 4                DESC: disable interrupts (unset IME)
+            gameboy->reg.IME = false;
+            return cycles;
+        case 0xFB: 
+            // EI           LENGTH: 1               CYCLES: 4                DESC: enable interrupts after next inst (set IME)
+            gameboy->interrupt_pending = true;
             return cycles;
 
 
@@ -474,6 +490,11 @@ int emulate_instructions(gameboy_t* gameboy)
             }
             gameboy->reg.PC++;
             return 8;
+        case 0xD9:
+            // RETI         LENGTH: 1                CYCLES: 16              DESC: Return from subroutine and enable interrupts
+            gameboy->reg.PC = pop_word(gameboy);
+            gameboy->reg.IME = true;
+            return cycles;
 
 
         //* ---------------------------------------------PUSH---------------------------------------------

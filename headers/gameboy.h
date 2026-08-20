@@ -10,6 +10,9 @@
 
 #include <SDL3/SDL.h>
 
+class MMU;
+class Joypad;
+
 const uint16_t hram_offset = 0xFF00;
 
 // registers 
@@ -56,8 +59,8 @@ typedef struct {
 	
 	unsigned short SP;
 	unsigned short PC;
+    bool IME;
 } registers_t;
-
 
 class Cartridge {
 public:
@@ -68,6 +71,16 @@ public:
     virtual bool save_ram(const std::string&) { return false; }
     virtual bool load_ram(const std::string&) { return false; }
 };
+
+class Joypad {
+public:
+    uint8_t action_key = 0xFF;              // start, select, a, b
+    uint8_t direction_key = 0xFF;           // up, down, left, right
+
+    uint8_t read(MMU& mmu);
+    void handle_input(MMU& mmu, int key_bit, bool is_action, bool is_pressed);
+};
+
 
 class MMU {
 private:
@@ -80,7 +93,11 @@ private:
 
     std::unique_ptr<Cartridge> cartridge;
 
+    Joypad* joypad = nullptr;
+
 public:
+    void set_joypad(Joypad* j) { joypad = j; }
+
     void load_cartridge(std::unique_ptr<Cartridge> cart) {
         cartridge = std::move(cart);
     }
@@ -98,6 +115,12 @@ public:
 
         if (cartridge) return cartridge->load_ram(filename);
         return false;
+    }
+
+    // only for io register do not use 
+    uint8_t read_raw_io(uint16_t address) {
+        if (address < 0xFF00 || address > 0xFF80) return 0xFF;
+        return io[address - 0xFF00];
     }
 
     uint8_t read(uint16_t address) {
@@ -120,6 +143,12 @@ public:
         else if (address < 0xFF00) {
             return 0xFF; // Unusable
         } 
+        else if (address == 0xFF00) {
+            return joypad->read(*this); // input reading
+        }
+        else if (address == 0xFF0F) {
+            return io[0x0F] | 0xE0; // IME (interrupt flag)
+        }
         else if (address < 0xFF80) {
             return io[address - 0xFF00];
         } 
@@ -160,6 +189,9 @@ public:
             }
             io[address - 0xFF00] = value;
         } 
+        else if (address == 0xFF0F) {
+            io[0x0F] = value; // EMI flag register
+        }
         else if (address < 0xFFFF) {
             hram[address - 0xFF80] = value;
         } 
@@ -347,10 +379,22 @@ public:
 };
 
 class PPU {
+    bool stat_line_high{false};
 public:
     uint32_t framebuffer[144][160]{}; // RGB-Pixels
     int ppu_cycles = 0;
+    uint8_t mode = 2;
 
+    enum MODE {
+        HBLANK = 0,
+        VBLANK = 1,
+        OAM_SEARCH = 2, 
+        TRANSFER = 3
+    };
+
+    void request_stat_interrupt(MMU& mmu);
+    void check_stat_interrupt(MMU& mmu, uint8_t current_mode);
+    void change_mode(uint8_t new_mode, MMU& mmu);
     void update(int cycles, MMU& mmu);
     void render_scanline(MMU& mmu);
     void render_background(MMU& mmu, uint8_t ly);
@@ -370,14 +414,16 @@ typedef struct {
     std::string save_file_path;
     std::string save_state_path;
     registers_t reg;
+    bool interrupt_pending;
     bool opcode_prefix;
     long long unsigned debug_lines;
     class MMU MMU;
     class Timer Timer;
     class PPU PPU;
+    class Joypad joypad;
 } gameboy_t;
 
-const uint8_t opcode_cycles[256] {
+const uint8_t opcode_cycles[256] = {
     // 0x0x
     4, 12,  8,  8,  4,  4,  8,  4, 20,  8,  8,  8,  4,  4,  8,  4,
     // 0x1x
@@ -472,3 +518,40 @@ void push_word(gameboy_t* gameboy, uint16_t value);
 
 bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_file_name);
 int emulate_instructions(gameboy_t* gameboy);
+
+class Interrupt {
+private:
+    uint8_t ie;
+    uint8_t if_reg;
+    uint8_t pending;
+
+public:
+    int handle(gameboy_t* gameboy) 
+    {
+        ie = gameboy->MMU.read(0xFFFF); // Interrupt Enable Register
+        if_reg = gameboy->MMU.read(0xFF0F); // Interrupt Flag Register
+        pending = ie & if_reg & 0x1F; // only lowest five bits
+
+        if (pending == 0) return 0;
+
+        // handle interrupts if IME
+        if (gameboy->reg.IME) {
+            gameboy->reg.IME = false;
+
+            // find interrupt with highest Priority (Bit 0 to 4)
+            for (int i = 0; i < 5; ++i) {
+                if (pending & (1 << i)) {
+                    // Clear Interrupt Flag Bit
+                    gameboy->MMU.write(0xFF0F, if_reg & ~(1 << i));
+                    // Push PC to Stack
+                    push_word(gameboy, gameboy->reg.PC);
+                    // Jump to Vector Table (0x0040 + i * 0x08)
+                    gameboy->reg.PC = 0x0040 + (i * 0x08);
+                    break;
+                }
+            }
+            return 20;
+        }
+        return 0;
+    }
+};

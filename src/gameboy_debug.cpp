@@ -51,6 +51,12 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
         case 0x2F:
             fprintf(debug_output_file, "Desc: CPL\n");
             break;
+        case 0xF3:
+            fprintf(debug_output_file, "Desc: DI\n");
+            break;
+        case 0xFB:
+            fprintf(debug_output_file, "Desc: DI\n");
+            break;
 
         // PREFIX
         case 0xCB: 
@@ -269,6 +275,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
             break;
         case 0xD0:
             fprintf(debug_output_file, "Desc: RET NC\n");
+            break;
+        case 0xD9:
+            fprintf(debug_output_file, "Desc: RETI\n");
             break;
 
         // PUSH

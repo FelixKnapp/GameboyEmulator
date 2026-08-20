@@ -14,6 +14,21 @@
 #include <roms.h>
 #include <gameboy.h>
 
+// action keys
+#define KEY_A       SDLK_O
+#define KEY_B       SDLK_P
+#define KEY_START   SDLK_TAB
+#define KEY_SELECT  SDLK_RETURN
+
+// direction keys
+#define KEY_UP      SDLK_W
+#define KEY_DOWN    SDLK_S
+#define KEY_LEFT    SDLK_A
+#define KEY_RIGHT   SDLK_D
+
+
+const double TARGET_FRAME_MS = 1000.0 / 59.73;
+
 typedef class {
     public:
         SDL_Window*         window;
@@ -94,13 +109,18 @@ bool init_sdl(sdl_t* sdl, config_t config)
 }
 
 // clear screen and set it to bg colour
-void clear_screen(const sdl_t sdl, const config_t config) {
-    const uint8_t r = (config.bg_colour >> 24) & 0xFF;
-    const uint8_t g = (config.bg_colour >> 16) & 0xFF;
-    const uint8_t b = (config.bg_colour >>  8) & 0xFF;
-    const uint8_t a = (config.bg_colour >>  0) & 0xFF;
-
-    SDL_SetRenderDrawColor(sdl.renderer, r, g, b, a);
+void clear_screen(const sdl_t sdl) {
+    #if defined(GREEN)
+        SDL_SetRenderDrawColor(sdl.renderer, 0x25, 0x25, 0x25, 0xFF);
+        #elif defined(YELLOW)
+        SDL_SetRenderDrawColor(sdl.renderer, 0x4E, 0x26, 0x00, 0xFF);
+        #elif defined(BLUE)
+        SDL_SetRenderDrawColor(sdl.renderer, 0x00, 0x22, 0x3A, 0xFF);
+        #elif defined(RED)
+        SDL_SetRenderDrawColor(sdl.renderer, 0x31, 0x00, 0x00, 0xFF);
+        #else 
+        SDL_SetRenderDrawColor(sdl.renderer, 0x4E, 0x3F, 0x2A, 0xFF);
+    #endif
     SDL_RenderClear(sdl.renderer);
     SDL_RenderPresent(sdl.renderer);
 }
@@ -210,6 +230,9 @@ bool init_gameboy(char* rom_current_name, gameboy_t* gameboy)
 }
 
 void init_post_boot_state(gameboy_t* gameboy) {
+    gameboy->reg.IME = false;
+    gameboy->interrupt_pending = false;
+
     // CPU-Register
     gameboy->reg.AF = 0x01B0;
     gameboy->reg.BC = 0x0013;
@@ -263,7 +286,7 @@ void init_post_boot_state(gameboy_t* gameboy) {
 }
 
 
-// TODO: 
+// TODO: safestates
 /*void save_safestate(gameboy_t* gameboy) 
 {
     
@@ -274,7 +297,7 @@ void load_safestate(gameboy_t* gameboy)
 
 }*/
 
-void handle_input(state_t* state) 
+void handle_input(state_t* state, gameboy_t* gameboy) 
 {
     SDL_Event event;
 
@@ -286,7 +309,8 @@ void handle_input(state_t* state)
                 *state = STOPPED;
                 break;
 
-            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_DOWN: {
+                bool is_pressed = true;
                 switch (event.key.key) 
                 {
                     case SDLK_SPACE:
@@ -303,21 +327,52 @@ void handle_input(state_t* state)
                     case SDLK_ESCAPE:
                         *state = STOPPED;
                         break;
+
+                    case KEY_A:         gameboy->joypad.handle_input(gameboy->MMU, 0, true, is_pressed); break;
+                    case KEY_B:         gameboy->joypad.handle_input(gameboy->MMU, 1, true, is_pressed); break;
+                    case KEY_SELECT:     gameboy->joypad.handle_input(gameboy->MMU, 2, true, is_pressed); break;
+                    case KEY_START:    gameboy->joypad.handle_input(gameboy->MMU, 3, true, is_pressed); break;
+
+                    case KEY_LEFT:      gameboy->joypad.handle_input(gameboy->MMU, 0, false, is_pressed); break;
+                    case KEY_RIGHT:     gameboy->joypad.handle_input(gameboy->MMU, 1, false, is_pressed); break;
+                    case KEY_UP:        gameboy->joypad.handle_input(gameboy->MMU, 2, false, is_pressed); break;
+                    case KEY_DOWN:      gameboy->joypad.handle_input(gameboy->MMU, 3, false, is_pressed); break;
                 }
                 break;
+            }
+
+            case SDL_EVENT_KEY_UP: {
+                bool is_pressed = false;
+                switch (event.key.key) 
+                {
+                    case KEY_A:         gameboy->joypad.handle_input(gameboy->MMU, 0, true, is_pressed); break;
+                    case KEY_B:         gameboy->joypad.handle_input(gameboy->MMU, 1, true, is_pressed); break;
+                    case KEY_SELECT:     gameboy->joypad.handle_input(gameboy->MMU, 2, true, is_pressed); break;
+                    case KEY_START:    gameboy->joypad.handle_input(gameboy->MMU, 3, true, is_pressed); break;
+
+                    case KEY_LEFT:      gameboy->joypad.handle_input(gameboy->MMU, 0, false, is_pressed); break;
+                    case KEY_RIGHT:     gameboy->joypad.handle_input(gameboy->MMU, 1, false, is_pressed); break;
+                    case KEY_UP:        gameboy->joypad.handle_input(gameboy->MMU, 2, false, is_pressed); break;
+                    case KEY_DOWN:      gameboy->joypad.handle_input(gameboy->MMU, 3, false, is_pressed); break;
+
+                    default: break;
+                }
+                break;
+            }
         }
     }
 }
 
-
 void cleanup(const sdl_t sdl, gameboy_t* gameboy)
 {
+    clear_screen(sdl);
     // save game
     if(!gameboy->MMU.save_cartridge_ram(gameboy->save_file_path)) {
         SDL_Log("Error while saving game\n");
 
     }
     SDL_Log("%s\n", gameboy->save_file_path.c_str());
+    SDL_Delay(400);
 
     SDL_DestroyRenderer(sdl.renderer);
     SDL_DestroyWindow(sdl.window);
@@ -329,7 +384,9 @@ int main(int argc, char** argv)
     sdl_t sdl;
     config_t config;
     gameboy_t gameboy;
+    gameboy.MMU.set_joypad(&gameboy.joypad);
     state_t state = RUNNING;
+    class Interrupt Interrupt;
     gameboy.opcode_prefix = false;
     gameboy.debug_lines = 0;
 
@@ -361,8 +418,8 @@ int main(int argc, char** argv)
 
     init_post_boot_state(&gameboy);
 
-    // initial screen clear
-    clear_screen(sdl, config);
+    // initial screen clearand set it to black of chosen color scheme
+    clear_screen(sdl);
 
     #ifdef DEBUG
     // clear debug file initially
@@ -375,8 +432,7 @@ int main(int argc, char** argv)
     // main emulator loop
     while(state != STOPPED)
     {
-        // TODO: implement inpit
-        handle_input(&state);
+        handle_input(&state, &gameboy);
 
         if (state == PAUSED) continue;
 
@@ -384,15 +440,23 @@ int main(int argc, char** argv)
 
         for (size_t total_cycles = 0; total_cycles < 70224; total_cycles += cycles) {
             cycles = emulate_instructions(&gameboy);
+
             #ifdef DEBUG
             if(!emulate_instructions_debug_output(gameboy, debug_file_name)) {
                 goto end_cleanup;
             }
             #endif
+
             gameboy.Timer.update(cycles, gameboy.MMU);
             gameboy.PPU.update(cycles, gameboy.MMU);
-            // TODO: implement interrupts
-            // handle_interrupts
+
+            if(gameboy.interrupt_pending){
+                gameboy.interrupt_pending = false;
+                gameboy.reg.IME = true;
+            }
+            else {
+                cycles += Interrupt.handle(&gameboy);
+            }
         }
 
         // Render Screenin SDL3
@@ -405,7 +469,10 @@ int main(int argc, char** argv)
 
         double elapsed_time = (double)((end_frame_time - start_frame_time) * 1000) / SDL_GetPerformanceFrequency();
 
-        SDL_Delay(16.67f > elapsed_time ? 16.67f - elapsed_time : 0);
+        if (elapsed_time < TARGET_FRAME_MS) {
+            SDL_Delay((uint32_t)(TARGET_FRAME_MS - elapsed_time));
+            printf("Delayed\n");
+        }
     }
 
     goto end_cleanup;
