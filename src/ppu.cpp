@@ -44,10 +44,10 @@ uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg) {
     uint8_t shade = (palette_reg >> (color_id * 2)) & 0x03;
     switch (shade) {
         #if defined(GREEN)
-        case 0: return 0xFF9BBC0F; // Lightest Green
-        case 1: return 0xFF8BAC0F; // Light Green
-        case 2: return 0xFF306230; // Dark Green
-        case 3: return 0xFF0F380F; // Darkest Green
+        case 0: return 0xFFE0E9C4; // Lightest Green
+        case 1: return 0xFF9AA57C; // Light Green
+        case 2: return 0xFF4B564D; // Dark Green
+        case 3: return 0xFF252525; // Darkest Green
         #elif defined(YELLOW)
         case 0: return 0xFFFFF59D; // Lightest Yellow
         case 1: return 0xFFFBC02D; // Light Yellow / Gold
@@ -64,10 +64,10 @@ uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg) {
         case 2: return 0xFFB71C1C; // Dark Crimson
         case 3: return 0xFF310000; // Darkest Burgundy
         #else 
-        case 0: return 0xFFFFFFFF; // White 
-        case 1: return 0xFFB6B6B6; // Gray
-        case 2: return 0xFF676767; // Darkgray
-        case 3: return 0xFF000000; // Black
+        case 0: return 0xFFAEA691; // White 
+        case 1: return 0xFF887B6A; // Gray
+        case 2: return 0xFF605444; // Darkgray
+        case 3: return 0xFF4E3F2A; // Black
         #endif
     }
     return 0xFFFFFFFF;

@@ -54,8 +54,7 @@ if [[ "$1" == "-l" ]]; then
 fi
 
 if [[ "$1" ==  "-d" ]]; then
-    echo "Unimplemented opcodes: "
-    $EMULATOR_PATH/debug_errors.sh
+    $EMULATOR_PATH/debug.sh $2
     exit 0
 fi
 

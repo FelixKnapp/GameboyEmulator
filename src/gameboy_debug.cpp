@@ -8,7 +8,6 @@
 // print debug output for gameboy opcodes into file
 bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_file_name) 
 {
-    static int times_failed = 0;
     uint8_t opcode = gameboy.MMU.read(gameboy.reg.PC);
     FILE* debug_output_file = fopen(debug_file_name, "a");
     uint8_t length = opcode_lengths.at(opcode);
@@ -32,12 +31,7 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
 
             default:
                 fprintf(debug_output_file, "Desc: unknown or unimplemented opcode");
-                times_failed++;
-                if(times_failed >= 3) {
-                    fprintf(debug_output_file, ", PREFIXED\n");
-                    fclose(debug_output_file);
-                    return false;
-                }
+                return false;
                 break;
         }
         
@@ -76,6 +70,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
         case 0x23:
             fprintf(debug_output_file, "Desc: INC HL\n");
             break;
+        case 0x2C:
+            fprintf(debug_output_file, "Desc: INC L\n");
+            break;
         case 0x3C:
             fprintf(debug_output_file, "Desc: INC A\n");
             break;
@@ -103,6 +100,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
             break;      
         
         // AND
+        case 0xA7:
+            fprintf(debug_output_file, "Desc: AND A, A\n");
+            break;     
         case 0xE6:
             fprintf(debug_output_file, "Desc: AND A, n8\n");
             break;       
@@ -168,6 +168,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
             break;
         case 0x31:
             fprintf(debug_output_file, "Desc: LD SP, n16\n");
+            break;
+        case 0x32:
+            fprintf(debug_output_file, "Desc: LD [HL-], A\n");
             break;
         case 0x36:
             fprintf(debug_output_file, "Desc: LD [HL], n8\n");
@@ -308,17 +311,19 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_fil
             break;
 
         // JR 
+        case 0x18:
+            fprintf(debug_output_file, "Desc: JR e8\n");
+            break;
         case 0x20:
             fprintf(debug_output_file, "Desc: JR NZ e8\n");
+            break;
+        case 0x38:
+            fprintf(debug_output_file, "Desc: JR C e8\n");
             break;
         
         default:
             fprintf(debug_output_file, "Desc: unknown or unimplemented opcode\n");
-            times_failed++;
-            if(times_failed >= 3) {
-                fclose(debug_output_file);
-                return false;
-            }
+            return false;
             break;
     }
 
