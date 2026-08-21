@@ -516,8 +516,8 @@ void push_word(gameboy_t* gameboy, uint16_t value);
 
 // main functions
 
-bool emulate_instructions_debug_output(gameboy_t& gameboy, const char* debug_file_name);
-int emulate_instructions(gameboy_t* gameboy);
+bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_file);
+int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt);
 
 class Interrupt {
 private:
@@ -526,6 +526,7 @@ private:
     uint8_t pending;
 
 public:
+    bool halted{false};
     int handle(gameboy_t* gameboy) 
     {
         ie = gameboy->MMU.read(0xFFFF); // Interrupt Enable Register
@@ -533,6 +534,10 @@ public:
         pending = ie & if_reg & 0x1F; // only lowest five bits
 
         if (pending == 0) return 0;
+
+        if (halted) {
+            halted = false;
+        }
 
         // handle interrupts if IME
         if (gameboy->reg.IME) {

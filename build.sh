@@ -28,6 +28,7 @@ cd $BUILD_PATH
 
 if [ -z "$1" ]; then
     make COLOR=NO_COLOR 
+    exit 0
 fi
 
 if [[ "$1" == "-d" ]]; then

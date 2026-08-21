@@ -26,6 +26,9 @@
 #define KEY_LEFT    SDLK_A
 #define KEY_RIGHT   SDLK_D
 
+#ifndef DEBUG
+    #define DEBUG
+#endif
 
 const double TARGET_FRAME_MS = 1000.0 / 59.73;
 
@@ -388,11 +391,6 @@ int main(int argc, char** argv)
     state_t state = RUNNING;
     class Interrupt Interrupt;
     gameboy.opcode_prefix = false;
-    gameboy.debug_lines = 0;
-
-    #ifdef DEBUG
-    const char* debug_file_name = "debug/debug_output.txt";
-    #endif
 
     if(argc  <= 1)
     {
@@ -421,10 +419,15 @@ int main(int argc, char** argv)
     // initial screen clearand set it to black of chosen color scheme
     clear_screen(sdl);
 
+
     #ifdef DEBUG
+    const char* debug_file_name = "debug/debug_output.txt";
+    gameboy.debug_lines = 0;
     // clear debug file initially
-    FILE* debug_output_file = fopen(debug_file_name, "w");
+    FILE* debug_output_file = fopen(debug_file_name, "wb");
     fclose(debug_output_file);
+    // then set to append
+    debug_output_file = fopen(debug_file_name, "ab");
     #endif
 
     int cycles = 0;
@@ -439,13 +442,17 @@ int main(int argc, char** argv)
         uint64_t start_frame_time = SDL_GetPerformanceCounter();
 
         for (size_t total_cycles = 0; total_cycles < 70224; total_cycles += cycles) {
-            cycles = emulate_instructions(&gameboy);
+            if (Interrupt.halted) {
+                cycles = 4;
+            } else {
+                cycles = emulate_instructions(&gameboy, &Interrupt);
 
-            #ifdef DEBUG
-            if(!emulate_instructions_debug_output(gameboy, debug_file_name)) {
-                goto end_cleanup;
+                #ifdef DEBUG
+                if(!emulate_instructions_debug_output(gameboy, debug_output_file)) {
+                    goto end_cleanup;
+                }
+                #endif
             }
-            #endif
 
             gameboy.Timer.update(cycles, gameboy.MMU);
             gameboy.PPU.update(cycles, gameboy.MMU);
@@ -468,11 +475,13 @@ int main(int argc, char** argv)
         uint64_t end_frame_time = SDL_GetPerformanceCounter();
 
         double elapsed_time = (double)((end_frame_time - start_frame_time) * 1000) / SDL_GetPerformanceFrequency();
+        double waited_time = TARGET_FRAME_MS - elapsed_time;
 
         if (elapsed_time < TARGET_FRAME_MS) {
-            SDL_Delay((uint32_t)(TARGET_FRAME_MS - elapsed_time));
-            printf("Delayed\n");
+            SDL_Delay((uint32_t)(waited_time));
         }
+        std::cout << "Time for frame: " << elapsed_time << " ms" << std::endl;
+        std::cout << "Time Waited: " << (uint32_t)waited_time << " ms" << std::endl;
     }
 
     goto end_cleanup;
