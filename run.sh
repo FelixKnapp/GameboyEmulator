@@ -27,9 +27,10 @@ if [[ "$1" == "--help" ]]; then
     echo ""
     echo "Valid Subcommands: "
     echo "-> build"
+    echo "-> gui"
     echo ""
     echo "Valid Flags: "
-    echo "-h"
+    echo "--help"
     echo "-l"
     echo "-v"
     echo "-d"
@@ -39,6 +40,10 @@ fi
 
 if [[ "$1" == "build" ]]; then
     $EMULATOR_PATH/build.sh $2 $3 $4
+    exit 0
+fi
+if [[ "$1" == "gui" ]]; then
+    $EMULATOR_PATH/gui.sh
     exit 0
 fi
 

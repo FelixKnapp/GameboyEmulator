@@ -121,7 +121,12 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
             break;
         case 0x86:
             fprintf(debug_output_file, "Desc: ADD A, [HL]\n");
-            break;      
+            break;
+
+        // SUB
+        case 0xD6:
+            fprintf(debug_output_file, "Desc: SUB A, n8\n");
+            break;
         
         // AND
         case 0xA1:
@@ -261,6 +266,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
             break;
         case 0x73:
             fprintf(debug_output_file, "Desc: LD [HL], E\n");
+            break;
+        case 0x77:
+            fprintf(debug_output_file, "Desc: LD [HL], A\n");
             break;
         case 0x78:
             fprintf(debug_output_file, "Desc: LD A, B\n");
