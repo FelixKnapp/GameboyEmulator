@@ -480,8 +480,9 @@ int main(int argc, char** argv)
         if (elapsed_time < TARGET_FRAME_MS) {
             SDL_Delay((uint32_t)(waited_time));
         }
+        #ifdef DEBUG
         std::cout << "Time for frame: " << elapsed_time << " ms" << std::endl;
-        std::cout << "Time Waited: " << (uint32_t)waited_time << " ms" << std::endl;
+        #endif
     }
 
     goto end_cleanup;

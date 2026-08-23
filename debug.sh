@@ -14,7 +14,7 @@ if [ -z "$1" ]; then
     UNIMPLEMENTED_OPCODES=$(grep "unknown" "$DEBUG_FILE_NAME")
     echo "Unimplemented opcodes: "
 else
-    UNIMPLEMENTED_OPCODES=$(grep "$1" "$DEBUG_FILE_NAME")
+    UNIMPLEMENTED_OPCODES=$(grep $1 "$DEBUG_FILE_NAME")
 fi
 
 
