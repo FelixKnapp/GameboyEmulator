@@ -5,4 +5,9 @@
 - saves games when closing
 - interrupt handling done
 - input handling done
-- Savestates are comming
+## Roadmap
+- All opcodes
+- sound implementation
+- MBC3 implementation
+- gui for commandline application
+- Savestates 
