@@ -6,7 +6,7 @@ if [[ "$1" == "--help" ]]; then
     echo "Help: "
     echo "Usage: gb -d <search>"
     echo "Info: Enter nothing to search for unknown opcodes"
-    echo "Info: -f Flag planned, but currently readss from $DEBUG_FILE_NAME"
+    echo "Info: -f Flag planned, but currently reads from $DEBUG_FILE_NAME"
     exit 0
 fi
 

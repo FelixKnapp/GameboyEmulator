@@ -23,18 +23,19 @@ fi
 if [[ "$1" == "--help" ]]; then
     echo "Help: "
     echo "Usage: gb <FLAG> <ROM>"
-    echo "Info: MBC3 (0x13) is not yet implemented so Pokemon games dont work"
+    echo "Info: MBC3 is not yet implemented so Pokemon games dont work"
+    echo "gui is not yet done"
     echo ""
     echo "Valid Subcommands: "
     echo "-> build"
-    echo "-> gui"
+    echo "-> gui WIP"
+    echo "-> debug"
     echo ""
     echo "Valid Flags: "
     echo "--help"
     echo "-l"
     echo "-v"
     echo "-d"
-    echo "build"
     exit 0
 fi
 
@@ -44,6 +45,10 @@ if [[ "$1" == "build" ]]; then
 fi
 if [[ "$1" == "gui" ]]; then
     $EMULATOR_PATH/gui.sh
+    exit 0
+fi
+if [[ "$1" == "debug" ]]; then
+    $EMULATOR_PATH/automated_debug.sh $2
     exit 0
 fi
 
@@ -130,4 +135,10 @@ OUTPUT_GAME="${SELECTED_GAME_PATH#"$PATH_PREFIX"}"
 OUTPUT_GAME=${OUTPUT_GAME%"$PATH_SUFFIX"}
 
 echo "Starting Emulator with ROM: $OUTPUT_GAME"
+
+if [[ "$2" == "--auto-debug-window" ]]; then 
+    echo 5 | $EMULATOR_PATH/bin/emulator_core "$SELECTED_GAME_PATH"
+    exit 0
+fi
+
 $EMULATOR_PATH/bin/emulator_core "$SELECTED_GAME_PATH"

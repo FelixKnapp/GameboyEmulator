@@ -234,14 +234,57 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
 
 
         //* ---------------------------------------------DEC---------------------------------------------
+        case 0x0D: {
+            // DEC C        LENGTH: 1                CYCLES: 4               DESC: decrements C
+            bool half_carry = ((gameboy->reg.C & 0x0F) == 0);
+            gameboy->reg.C--;
+
+            set_flag(Flag::Z, gameboy->reg.C == 0, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+            return cycles;
+        }
         case 0x05: {
-            // DEC B        LENGTH: 1                CYCLES: 8               DESC: decrements B
+            // DEC B        LENGTH: 1                CYCLES: 4               DESC: decrements B
             bool half_carry = ((gameboy->reg.B & 0x0F) == 0);
             gameboy->reg.B--;
 
             set_flag(Flag::Z, gameboy->reg.B == 0, gameboy->reg.F);
             set_flag(Flag::N, true, gameboy->reg.F);
             set_flag(Flag::H, half_carry, gameboy->reg.F);
+            return cycles;
+        }
+        case 0x2D: {
+            // DEC L        LENGTH: 1                CYCLES: 4               DESC: decrements L
+            bool half_carry = ((gameboy->reg.L & 0x0F) == 0);
+            gameboy->reg.L--;
+
+            set_flag(Flag::Z, gameboy->reg.L == 0, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+            return cycles;
+        }
+        case 0x3D: {
+            // DEC A        LENGTH: 1                CYCLES: 4               DESC: decrements A
+            bool half_carry = ((gameboy->reg.A & 0x0F) == 0);
+            gameboy->reg.A--;
+
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+            return cycles;
+        }
+        case 0x35: {
+            // DEC [HL]     LENGTH: 1                CYCLES: 12               DESC: decrements [HL]
+            uint8_t byte_value = gameboy->MMU.read(gameboy->reg.HL);
+            bool half_carry = ((byte_value & 0x0F) == 0);
+            byte_value--;
+
+            set_flag(Flag::Z, byte_value == 0, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+
+            gameboy->MMU.write(gameboy->reg.HL, byte_value);
             return cycles;
         }
         case 0x0B:
@@ -260,16 +303,6 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             // DEC SP       LENGTH: 1                CYCLES: 8               DESC: decrements SP
             gameboy->reg.SP--;
             return cycles;
-        case 0x3D: {
-            // DEC A        LENGTH: 1                CYCLES: 8               DESC: decrements B
-            bool half_carry = ((gameboy->reg.A & 0x0F) == 0);
-            gameboy->reg.A--;
-
-            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
-            set_flag(Flag::N, true, gameboy->reg.F);
-            set_flag(Flag::H, half_carry, gameboy->reg.F);
-            return cycles;
-        }
 
         //* ---------------------------------------------ADD--------------------------------------------- 
         case 0x09: {
@@ -323,6 +356,21 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             uint8_t n8 = fetch_byte(gameboy);
             uint16_t result = static_cast<uint16_t>(gameboy->reg.A) + n8;
             bool half_carry = ((gameboy->reg.A & 0x0F) + (n8 & 0x0F)) > 0x0F;
+            bool carry = result > 0xFF;
+
+            gameboy->reg.A = static_cast<uint8_t>(result);
+
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+            set_flag(Flag::C, carry, gameboy->reg.F);
+
+            return cycles;
+        }
+        case 0x83: {
+            // ADD A, E     LENGTH: 2               CYCLES: 8               DESC: add E to A
+            uint16_t result = static_cast<uint16_t>(gameboy->reg.A) + gameboy->reg.E;
+            bool half_carry = ((gameboy->reg.A & 0x0F) + (gameboy->reg.E & 0x0F)) > 0x0F;
             bool carry = result > 0xFF;
 
             gameboy->reg.A = static_cast<uint8_t>(result);
@@ -517,19 +565,24 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.A);
             gameboy->reg.HL++;
             return cycles;
+        case 0x32:
+            // LD [HL-], A  LENGTH: 1                CYCLES:                DESC: load value in A into byte pointed to by HL and decrement HL afterwards
+            gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.A);
+            gameboy->reg.HL--;
+            return cycles;
         case 0x2A:
             // LD A, [HL+]  LENGTH: 1                CYCLES: 8              DESC: load value in  byte pointed to by HL into A and increment HL afterwards
             gameboy->reg.A = gameboy->MMU.read(gameboy->reg.HL);
             gameboy->reg.HL++;
             return cycles;
+        case 0x3A:
+            // LD A, [HL-]  LENGTH: 1                CYCLES: 8              DESC: load value in  byte pointed to by HL into A and decrement HL afterwards
+            gameboy->reg.A = gameboy->MMU.read(gameboy->reg.HL);
+            gameboy->reg.HL--;
+            return cycles;
         case 0x31:
             // LD SP, n16   LENGTH: 3                CYCLES: 12             DESC: load value n16 into Stack Pointer
             gameboy->reg.SP = fetch_word(gameboy);
-            return cycles;
-        case 0x32:
-            // LD [HL-], A  LENGTH: 1                CYCLES:                DESC: load value in A into byte pointed to by HL and decrement HL afterwards
-            gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.A);
-            gameboy->reg.HL--;
             return cycles;
         case 0x36:
             // LD [HL], n8  LENGTH: 2                CYCLES: 12             DESC: load value in n8 into byte pointed to in [HL]
@@ -551,6 +604,14 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             // LD B, A      LENGTH: 1                CYCLES: 4              DESC: load value in A into B
             gameboy->reg.B = gameboy->reg.A;
             return cycles;
+        case 0x48:
+            // LD C, B      LENGTH: 1                CYCLES: 4              DESC: load value in B into C
+            gameboy->reg.C = gameboy->reg.B;
+            return cycles;
+        case 0x4D:
+            // LD C, L      LENGTH: 1                CYCLES: 4              DESC: load value in L into C
+            gameboy->reg.C = gameboy->reg.L;
+            return cycles;
         case 0x4E:
             // LD C, [HL]   LENGTH: 1                CYCLES: 8              DESC: load value in [HL] into C
             gameboy->reg.C = gameboy->MMU.read(gameboy->reg.HL);
@@ -559,9 +620,17 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             // LD C, A      LENGTH: 1                CYCLES: 4              DESC: load value in register A into register C
             gameboy->reg.C = gameboy->reg.A;
             return cycles;
+        case 0x52:
+            // LD D, D      LENGTH: 1                CYCLES: 4              DESC: load value in register D into register D
+            gameboy->reg.D = gameboy->reg.D;
+            return cycles;
         case 0x53:
             // LD D, E      LENGTH: 1                CYCLES: 4              DESC: load value in register E into register D
             gameboy->reg.D = gameboy->reg.E;
+            return cycles;
+        case 0x54:
+            // LD D, H      LENGTH: 1                CYCLES: 4              DESC: load value in register H into register D
+            gameboy->reg.D = gameboy->reg.H;
             return cycles;
         case 0x56:
             // LD D, [HL]   LENGTH: 1                CYCLES: 8              DESC: load value in  byte pointed to by HL into D
@@ -607,6 +676,18 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             // LD L, A      LENGTH: 1                CYCLES: 4              DESC: load value in A into L
             gameboy->reg.L = gameboy->reg.A;
             return cycles;
+        case 0x70:
+            // LD [HL], B   LENGTH: 1                CYCLES: 8              DESC: load B into [HL]
+            gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.B);
+            return cycles;
+        case 0x71:
+            // LD [HL], C   LENGTH: 1                CYCLES: 8              DESC: load C into [HL]
+            gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.C);
+            return cycles;
+        case 0x72:
+            // LD [HL], D   LENGTH: 1                CYCLES: 8              DESC: load D into [HL]
+            gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.D);
+            return cycles;
         case 0x73:
             // LD [HL], E   LENGTH: 1                CYCLES: 8              DESC: load E into [HL]
             gameboy->MMU.write(gameboy->reg.HL, gameboy->reg.E);
@@ -634,6 +715,10 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
         case 0x7C:
             // LD A, H      LENGTH: 1                CYCLES: 4              DESC: load value in H into A
             gameboy->reg.A = gameboy->reg.H;
+            return cycles;
+        case 0x7D:
+            // LD A, L      LENGTH: 1                CYCLES: 4              DESC: load value in L into A
+            gameboy->reg.A = gameboy->reg.L;
             return cycles;
         case 0x7E:
             // LD A, [HL]   LENGTH: 1                CYCLES: 8              DESC: load value in  byte pointed to by HL into A
