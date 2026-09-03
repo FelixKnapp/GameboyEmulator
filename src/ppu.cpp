@@ -3,7 +3,7 @@
 void PPU::request_stat_interrupt(MMU& mmu) 
 {
     uint8_t if_reg = mmu.read(0xFF0F);
-    mmu.write(0xFF0F, if_reg | (1 << 1)); // Bit 1 = LCD STAT Interrupt
+    mmu.write(0xFF0F, if_reg | (1 << 1));
 }
 
 void PPU::check_stat_interrupt(MMU& mmu, uint8_t current_mode) {
@@ -11,7 +11,6 @@ void PPU::check_stat_interrupt(MMU& mmu, uint8_t current_mode) {
     uint8_t ly = mmu.read(0xFF44);
     uint8_t lyc = mmu.read(0xFF45);
 
-    // Bit 2 (LYC == LY Coincidence Flag) 
     if (ly == lyc) {
         stat |= (1 << 2);
     } else {
@@ -42,7 +41,6 @@ void PPU::change_mode(uint8_t new_mode, MMU& mmu)
     stat = (stat & 0xFC) | (new_mode & 0x03);
     mmu.write(0xFF41, stat);
 
-    // check if new mode should activate stat interrupt
     check_stat_interrupt(mmu, new_mode);
 }
 
@@ -53,7 +51,6 @@ void PPU::update(int cycles, MMU& mmu) {
         mmu.write(0xFF44, 0); 
         ppu_cycles = 0;
         if (this->mode != HBLANK) {
-            // manual mode changing to avoid bugs
             this->mode = HBLANK;
             uint8_t stat = mmu.read(0xFF41);
             mmu.write(0xFF41, stat & 0xFC);
@@ -64,22 +61,6 @@ void PPU::update(int cycles, MMU& mmu) {
     ppu_cycles += cycles;
     uint8_t ly = mmu.read(0xFF44);
 
-    // Normale rendering
-    if (ly < 144) {
-        if (ppu_cycles < 80) {
-            if (mode != OAM_SEARCH) change_mode(OAM_SEARCH, mmu);
-        } 
-        else if (ppu_cycles < 80 + 172) {
-            if (mode != TRANSFER) change_mode(TRANSFER, mmu);
-        } 
-        else {
-            if (mode != HBLANK) {
-                change_mode(HBLANK, mmu);
-                render_scanline(mmu);
-            }
-        }
-    }
-
     if (ppu_cycles >= 456) {
         ppu_cycles -= 456;
         ly++;
@@ -88,16 +69,36 @@ void PPU::update(int cycles, MMU& mmu) {
         if (ly == 144) {
             change_mode(VBLANK, mmu);
             
-            // V-Blank Interrupt request
             uint8_t if_reg = mmu.read(0xFF0F);
             mmu.write(0xFF0F, if_reg | (1 << 0));
         } else if (ly > 153) {
-            mmu.write(0xFF44, 0); // New Frame
+            mmu.write(0xFF44, 0);
+            ly = 0;
+            change_mode(OAM_SEARCH, mmu);
+        } else if (ly < 144) {
             change_mode(OAM_SEARCH, mmu);
         }
 
-        // LY == LYC Check
         check_stat_interrupt(mmu, mode);
+    }
+
+    if (ly < 144) {
+        if (ppu_cycles < 80) {
+            if (mode != OAM_SEARCH) {
+                change_mode(OAM_SEARCH, mmu);
+            }
+        } 
+        else if (ppu_cycles < 80 + 172) {
+            if (mode != TRANSFER) {
+                change_mode(TRANSFER, mmu);
+            }
+        } 
+        else {
+            if (mode != HBLANK) {
+                render_scanline(mmu);
+                change_mode(HBLANK, mmu);
+            }
+        }
     }
 }
 
@@ -112,30 +113,30 @@ uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg)
     uint8_t shade = (palette_reg >> (color_id * 2)) & 0x03;
     switch (shade) {
         #if defined(GREEN)
-        case 0: return 0xFFE0E9C4; // Lightest Green
-        case 1: return 0xFF9AA57C; // Light Green
-        case 2: return 0xFF4B564D; // Dark Green
-        case 3: return 0xFF252525; // Darkest Green
+        case 0: return 0xFFE0E9C4;
+        case 1: return 0xFF9AA57C;
+        case 2: return 0xFF4B564D;
+        case 3: return 0xFF252525;
         #elif defined(YELLOW)
-        case 0: return 0xFFFFF59D; // Lightest Yellow
-        case 1: return 0xFFFBC02D; // Light Yellow / Gold
-        case 2: return 0xFFF57F17; // Dark Amber
-        case 3: return 0xFF4E2600; // Darkest Brown
+        case 0: return 0xFFFFF59D;
+        case 1: return 0xFFFBC02D;
+        case 2: return 0xFFF57F17;
+        case 3: return 0xFF4E2600;
         #elif defined(BLUE)
-        case 0: return 0xFFE0F7FA; // Lightest Ice Blue
-        case 1: return 0xFF4DD0E1; // Light Blue
-        case 2: return 0xFF00838F; // Dark Teal / Blue
-        case 3: return 0xFF00223A; // Darkest Navy Blue
+        case 0: return 0xFFE0F7FA;
+        case 1: return 0xFF4DD0E1;
+        case 2: return 0xFF00838F;
+        case 3: return 0xFF00223A;
         #elif defined(RED)
-        case 0: return 0xFFFFCDD2; // Lightest Pink / Red
-        case 1: return 0xFFE53935; // Bright Red
-        case 2: return 0xFFB71C1C; // Dark Crimson
-        case 3: return 0xFF310000; // Darkest Burgundy
+        case 0: return 0xFFFFCDD2;
+        case 1: return 0xFFE53935;
+        case 2: return 0xFFB71C1C;
+        case 3: return 0xFF310000;
         #else 
-        case 0: return 0xFFAEA691; // White 
-        case 1: return 0xFF887B6A; // Gray
-        case 2: return 0xFF605444; // Darkgray
-        case 3: return 0xFF4E3F2A; // Black
+        case 0: return 0xFFAEA691;
+        case 1: return 0xFF887B6A;
+        case 2: return 0xFF605444;
+        case 3: return 0xFF4E3F2A;
         #endif
     }
     return 0xFFFFFFFF;
@@ -144,14 +145,14 @@ uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg)
 void PPU::render_background(MMU& mmu, uint8_t ly) 
 {
     uint8_t lcdc = mmu.read(0xFF40);
-    if (!(lcdc & 0x01)) return; // BG deactivated
+    if (!(lcdc & 0x01)) return; // BG Display Disabled
 
     uint8_t scy = mmu.read(0xFF42);
     uint8_t scx = mmu.read(0xFF43);
     uint8_t bgp = mmu.read(0xFF47);
 
     uint16_t tile_map_base = (lcdc & 0x08) ? 0x9C00 : 0x9800;
-    bool unsigned_indexing = (lcdc & 0x10);
+    bool unsigned_addressing = (lcdc & 0x10) != 0;
 
     uint8_t y_pos = ly + scy;
     uint16_t tile_row = (y_pos / 8) * 32;
@@ -164,11 +165,11 @@ void PPU::render_background(MMU& mmu, uint8_t ly)
         uint8_t tile_index = mmu.read(tile_map_addr);
 
         uint16_t tile_data_addr;
-        if (unsigned_indexing) {
+        if (unsigned_addressing) {
             tile_data_addr = 0x8000 + (tile_index * 16);
         } else {
             int8_t signed_index = static_cast<int8_t>(tile_index);
-            tile_data_addr = 0x8800 + ((signed_index + 128) * 16);
+            tile_data_addr = 0x9000 + (signed_index * 16);
         }
 
         uint8_t line = (y_pos % 8) * 2;
@@ -185,7 +186,7 @@ void PPU::render_background(MMU& mmu, uint8_t ly)
 void PPU::render_sprites(MMU& mmu, uint8_t ly) 
 {
     uint8_t lcdc = mmu.read(0xFF40);
-    if (!(lcdc & 0x02)) return; // Sprites deactivated
+    if (!(lcdc & 0x02)) return;
 
     int sprite_height = (lcdc & 0x04) ? 16 : 8;
     uint8_t obp0 = mmu.read(0xFF48);
@@ -198,9 +199,13 @@ void PPU::render_sprites(MMU& mmu, uint8_t ly)
         uint8_t tile_index = mmu.read(oam_addr + 2);
         uint8_t attr = mmu.read(oam_addr + 3);
 
+        if (sprite_height == 16) {
+            tile_index &= 0xFE;
+        }
+
         if (ly >= sprite_y && ly < (sprite_y + sprite_height)) {
             int line = ly - sprite_y;
-            if (attr & 0x40) line = sprite_height - 1 - line; // Y-Flip
+            if (attr & 0x40) line = sprite_height - 1 - line;
 
             uint16_t tile_addr = 0x8000 + (tile_index * 16) + (line * 2);
             uint8_t byte1 = mmu.read(tile_addr);
@@ -210,10 +215,10 @@ void PPU::render_sprites(MMU& mmu, uint8_t ly)
                 int pixel_x = sprite_x + x;
                 if (pixel_x < 0 || pixel_x >= 160) continue;
 
-                int bit_index = (attr & 0x20) ? x : (7 - x); // X-Flip
+                int bit_index = (attr & 0x20) ? x : (7 - x);
                 uint8_t color_id = (((byte2 >> bit_index) & 1) << 1) | ((byte1 >> bit_index) & 1);
 
-                if (color_id == 0) continue; // transparent
+                if (color_id == 0) continue;
 
                 uint8_t palette = (attr & 0x10) ? obp1 : obp0;
                 framebuffer[ly][pixel_x] = get_color(color_id, palette);

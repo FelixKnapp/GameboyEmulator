@@ -124,41 +124,41 @@ public:
     }
 
     uint8_t read(uint16_t address) {
-        if (address < 0x8000 || (address >= 0xA000 && address < 0xC000)) {
-            if (cartridge) return cartridge->read(address);
-            return 0xFF;
-        } 
-        else if (address < 0xA000) {
-            return vram[address - 0x8000];
-        } 
-        else if (address < 0xE000) {
-            return wram[address - 0xC000];
-        } 
-        else if (address < 0xFE00) {
-            return wram[address - 0xE000]; 
-        } 
-        else if (address < 0xFEA0) {
-            return oam[address - 0xFE00];
-        } 
-        else if (address < 0xFF00) {
-            return 0xFF; // Unusable
-        } 
-        else if (address == 0xFF00) {
-            return joypad->read(*this); // input reading
-        }
-        else if (address == 0xFF0F) {
-            return io[0x0F] | 0xE0; // IME (interrupt flag)
-        }
-        else if (address < 0xFF80) {
-            return io[address - 0xFF00];
-        } 
-        else if (address < 0xFFFF) {
-            return hram[address - 0xFF80];
-        } 
-        else { // 0xFFFF
-            return ie_register;
-        }
+    if (address < 0x8000 || (address >= 0xA000 && address < 0xC000)) {
+        if (cartridge) return cartridge->read(address);
+        return 0xFF;
+    } 
+    else if (address < 0xA000) {
+        return vram[address & 0x1FFF];
+    } 
+    else if (address < 0xE000) {
+        return wram[address - 0xC000];
+    } 
+    else if (address < 0xFE00) {
+        return wram[address - 0xE000]; 
+    } 
+    else if (address < 0xFEA0) {
+        return oam[address - 0xFE00];
+    } 
+    else if (address < 0xFF00) {
+        return 0xFF; // Unusable
+    } 
+    else if (address == 0xFF00) {
+        return joypad->read(*this); // input reading
     }
+    else if (address == 0xFF0F) {
+        return io[0x0F] | 0xE0; // IME (interrupt flag)
+    }
+    else if (address < 0xFF80) {
+        return io[address - 0xFF00];
+    } 
+    else if (address < 0xFFFF) {
+        return hram[address - 0xFF80];
+    } 
+    else { // 0xFFFF
+        return ie_register;
+    }
+}
 
     void write(uint16_t address, uint8_t value) {
         if (address < 0x8000 || (address >= 0xA000 && address < 0xC000)) {

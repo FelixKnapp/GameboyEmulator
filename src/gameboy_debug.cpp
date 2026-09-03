@@ -81,15 +81,23 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
             fprintf(debug_output_file, "Desc: DI\n");
             break;
         case 0xFB:
-            fprintf(debug_output_file, "Desc: DI\n");
+            fprintf(debug_output_file, "Desc: EI\n");
             break;
         case 0x27:
             fprintf(debug_output_file, "Desc: DAA\n");
+            break;
+        case 0x07:
+            fprintf(debug_output_file, "Desc: RLA\n");
             break;
 
         // PREFIX
         case 0xCB: 
             fprintf(debug_output_file, "Desc: PREFIX\n");
+            break;
+
+        // SBC 
+        case 0xDE: 
+            fprintf(debug_output_file, "Desc: SBC A, n8\n");
             break;
 
         // INC
@@ -460,16 +468,16 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
 
         // PUSH
         case 0xC5:
-            fprintf(debug_output_file, "Desc: POP BC\n");
+            fprintf(debug_output_file, "Desc: PUSH BC\n");
             break;
         case 0xD5:
-            fprintf(debug_output_file, "Desc: POP DE\n");
+            fprintf(debug_output_file, "Desc: PUSH DE\n");
             break;
         case 0xE5:
-            fprintf(debug_output_file, "Desc: POP HL\n");
+            fprintf(debug_output_file, "Desc: PUSH HL\n");
             break;
         case 0xF5:
-            fprintf(debug_output_file, "Desc: POP AF\n");
+            fprintf(debug_output_file, "Desc: PUSH AF\n");
             break;
         
         // POP

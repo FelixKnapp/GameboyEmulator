@@ -119,7 +119,7 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             // NOP          LENGTH: 1               CYCLES: 4                DESC: Does nothing
             return cycles;
         case 0x37:
-            // SCL          LENGTH: 1               CYCLES: 4                DESC: Set carry Flag
+            // SCF          LENGTH: 1               CYCLES: 4                DESC: Set carry Flag
             set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::H, false, gameboy->reg.F);
             set_flag(Flag::C, true, gameboy->reg.F);
@@ -167,14 +167,42 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             }
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
             set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
             return cycles;
         }
+
+        case 0x07: {
+            // RLA          LENGTH: 1               CYCLES: 4               DESC: Rotate A left through carry flag
+            bool carry_flag = (gameboy->reg.A >> 7);
+            gameboy->reg.A = (gameboy->reg.A & ~1) | static_cast<uint8_t>(get_flag(Flag::C, gameboy->reg.F));
+            set_flag(Flag::Z, false, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, carry_flag, gameboy->reg.F);
+            return cycles;
+        }
+    
 
         // PREFIX
         case 0xCB:
             gameboy->opcode_prefix = true;
             return cycles;
+
+
+        //* ---------------------------------------------SBC---------------------------------------------
+        case 0xDE: {
+            // SBC A, n8    LENGTH: 2               CYCLES: 8               DESC: Subtract the value n8 and the carry flag from A
+            uint8_t n8 = fetch_byte(gameboy);
+            uint16_t subtract_value = n8 + static_cast<uint8_t>(get_flag(Flag::C, gameboy->reg.F)); 
+            bool carry_flag = subtract_value > static_cast<uint16_t>(gameboy->reg.A);
+            bool half_carry = (gameboy->reg.A & 0x0F) < ((n8 & 0x0F) + static_cast<uint8_t>(get_flag(Flag::C, gameboy->reg.F)));
+
+            gameboy->reg.A -= subtract_value;
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, half_carry, gameboy->reg.F);
+            set_flag(Flag::C, carry_flag, gameboy->reg.F);
+            return cycles;
+        }
 
 
         //* ---------------------------------------------INC---------------------------------------------
@@ -446,7 +474,7 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             gameboy->reg.A -= byte;
             
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
             set_flag(Flag::H, half_carry, gameboy->reg.F);
             set_flag(Flag::C, carry, gameboy->reg.F);
             return cycles;
@@ -460,7 +488,7 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             gameboy->reg.A -= n8;
             
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::N, true, gameboy->reg.F);
             set_flag(Flag::H, half_carry, gameboy->reg.F);
             set_flag(Flag::C, carry, gameboy->reg.F);
             return cycles;
