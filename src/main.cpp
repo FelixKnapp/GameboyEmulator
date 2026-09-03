@@ -61,6 +61,7 @@ void get_user_args(config_t* config)
 {
     printf("Please enter the scale factor: (original resolution: 160*144): ");
     scanf( "%hhd", &config->scale_factor);
+    printf("\n");
     return;
 }
 
@@ -374,7 +375,7 @@ void cleanup(const sdl_t sdl, gameboy_t* gameboy)
         SDL_Log("Error while saving game\n");
 
     }
-    SDL_Log("%s\n", gameboy->save_file_path.c_str());
+    SDL_Log("Saving to file: %s\n", gameboy->save_file_path.c_str());
     SDL_Delay(400);
 
     SDL_DestroyRenderer(sdl.renderer);

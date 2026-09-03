@@ -30,9 +30,20 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
             case 0x27:
                 fprintf(debug_output_file, "Desc: SLA A");
                 break;
+            // SRL
+            case 0x3F:
+                fprintf(debug_output_file, "Desc: SRL A");
+                break;
             // SWAP
             case 0x37:
                 fprintf(debug_output_file, "Desc: SWAP A");
+                break;
+            // BIT
+            case 0x7E:
+                fprintf(debug_output_file, "Desc: BIT 7, [HL]");
+                break;
+            case 0x7F:
+                fprintf(debug_output_file, "Desc: BIT 7, A");
                 break;
             // RES
             case 0x87:
@@ -117,6 +128,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
         case 0x0D:
             fprintf(debug_output_file, "Desc: DEC C\n");
             break;
+        case 0x1D:
+            fprintf(debug_output_file, "Desc: DEC E\n");
+            break;
         case 0x2D:
             fprintf(debug_output_file, "Desc: DEC L\n");
             break;
@@ -160,6 +174,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
             break;
 
         // SUB
+        case 0x96:
+            fprintf(debug_output_file, "Desc: SUB A, [HL]\n");
+            break;
         case 0xD6:
             fprintf(debug_output_file, "Desc: SUB A, n8\n");
             break;
@@ -234,6 +251,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
         case 0x1A:
             fprintf(debug_output_file, "Desc: LD A, [DE]\n");
             break;
+        case 0x1E:
+            fprintf(debug_output_file, "Desc: LD E, n8\n");
+            break;
         case 0x21:
             fprintf(debug_output_file, "Desc: LD HL, n16\n");
             break;
@@ -297,6 +317,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
         case 0x5C:
             fprintf(debug_output_file, "Desc: LD E, H\n");
             break;
+        case 0x5D:
+            fprintf(debug_output_file, "Desc: LD E, L\n");
+            break;
         case 0x5E:
             fprintf(debug_output_file, "Desc: LD E, [HL]\n");
             break;
@@ -305,6 +328,12 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
             break;
         case 0x60:
             fprintf(debug_output_file, "Desc: LD H, B\n");
+            break;
+        case 0x61:
+            fprintf(debug_output_file, "Desc: LD H, C\n");
+            break;
+        case 0x62:
+            fprintf(debug_output_file, "Desc: LD H, D\n");
             break;
         case 0x67:
             fprintf(debug_output_file, "Desc: LD H, A\n");
@@ -356,6 +385,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
             break;
         case 0x7E:
             fprintf(debug_output_file, "Desc: LD A, [HL]\n");
+            break;
+        case 0x7F:
+            fprintf(debug_output_file, "Desc: LD A, A\n");
             break;
         case 0xE0:
             fprintf(debug_output_file, "Desc: LDH [a8], A\n");

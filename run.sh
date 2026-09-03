@@ -48,7 +48,7 @@ if [[ "$1" == "gui" ]]; then
     exit 0
 fi
 if [[ "$1" == "debug" ]]; then
-    $EMULATOR_PATH/automated_debug.sh $2
+    $EMULATOR_PATH/automated_debug.sh $2 $3
     exit 0
 fi
 
