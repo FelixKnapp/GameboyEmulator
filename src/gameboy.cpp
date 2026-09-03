@@ -81,7 +81,7 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
                 // BIT 7, [HL]              DESC: Test if bit 7 in [HL] is set
                 uint8_t byte = gameboy->MMU.read(gameboy->reg.HL);
                 bool bit_seven = (byte >> 7) & (0x01);
-                set_flag(Flag::Z, bit_seven, gameboy->reg.F);
+                set_flag(Flag::Z, !bit_seven, gameboy->reg.F);
                 set_flag(Flag::N, false, gameboy->reg.F);
                 set_flag(Flag::H, true, gameboy->reg.F);
                 break;
@@ -89,7 +89,7 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             case 0x7F: {
                 // BIT 7, A                 DESC: Test if bit 7 in reg A is set
                 bool bit_seven = (gameboy->reg.A >> 7) & (0x01);
-                set_flag(Flag::Z, bit_seven, gameboy->reg.F);
+                set_flag(Flag::Z, !bit_seven, gameboy->reg.F);
                 set_flag(Flag::N, false, gameboy->reg.F);
                 set_flag(Flag::H, true, gameboy->reg.F);
                 break;
@@ -172,14 +172,16 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
 
         case 0x07: {
             // RLA          LENGTH: 1               CYCLES: 4               DESC: Rotate A left through carry flag
-            bool carry_flag = (gameboy->reg.A >> 7);
-            gameboy->reg.A = (gameboy->reg.A & ~1) | static_cast<uint8_t>(get_flag(Flag::C, gameboy->reg.F));
+            bool carry_flag = (gameboy->reg.A & 0x80) != 0;
+            uint8_t old_carry = get_flag(Flag::C, gameboy->reg.F) ? 1 : 0;
+            gameboy->reg.A = (gameboy->reg.A << 1) | old_carry;
+
             set_flag(Flag::Z, false, gameboy->reg.F);
             set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::H, false, gameboy->reg.F);
             set_flag(Flag::C, carry_flag, gameboy->reg.F);
             return cycles;
-        }
+    }
     
 
         // PREFIX
@@ -1005,7 +1007,7 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             return cycles;
         case 0xF1:
             // POP AF       LENGTH: 1                CYCLES: 12              DESC: Pop AF from stack
-            gameboy->reg.AF = pop_word(gameboy);
+            gameboy->reg.AF = pop_word(gameboy) & 0xFFF0;
             return cycles;
 
 

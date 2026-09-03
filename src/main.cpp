@@ -432,7 +432,7 @@ int main(int argc, char** argv)
     debug_output_file = fopen(debug_file_name, "ab");
     #endif
 
-   // int cycles = 0;
+    int cycles = 0;
 
     // main emulator loop
     while(state != STOPPED)
@@ -443,7 +443,7 @@ int main(int argc, char** argv)
 
         uint64_t start_frame_time = SDL_GetPerformanceCounter();
 
-        /*
+        
         for (size_t total_cycles = 0; total_cycles < 70224; total_cycles += cycles) {
             if (Interrupt.halted) {
                 cycles = 4;
@@ -467,36 +467,6 @@ int main(int argc, char** argv)
             else {
                 cycles += Interrupt.handle(&gameboy);
             }
-        }*/
-        size_t total_cycles = 0;
-        while (total_cycles < 70224) {
-            int step_cycles = 0;
-
-            if (Interrupt.halted) {
-                step_cycles = 4;
-            } else {
-                // Einmalige Instruktionsausführung!
-                step_cycles = emulate_instructions(&gameboy, &Interrupt);
-            }
-
-            // Interrupts verarbeiten und Zyklen aufaddieren
-            if (gameboy.interrupt_pending) {
-                gameboy.interrupt_pending = false;
-                gameboy.reg.IME = true;
-            } else {
-                step_cycles += Interrupt.handle(&gameboy);
-            }
-
-            // PPU und Timer mit den EXAKTEN Zyklen dieses Schritts füttern
-            gameboy.Timer.update(step_cycles, gameboy.MMU);
-            gameboy.PPU.update(step_cycles, gameboy.MMU);
-
-            total_cycles += step_cycles;
-
-            #ifdef DEBUG
-            // Debug-Log nur lesen, NICHT neu ausführen!
-            emulate_instructions_debug_output(gameboy, debug_output_file);
-            #endif
         }
 
         // Render Screenin SDL3

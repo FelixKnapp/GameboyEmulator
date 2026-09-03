@@ -50,37 +50,30 @@ void PPU::update(int cycles, MMU& mmu) {
     if (!(lcdc & 0x80)) {
         mmu.write(0xFF44, 0); 
         ppu_cycles = 0;
-        if (this->mode != HBLANK) {
-            this->mode = HBLANK;
-            uint8_t stat = mmu.read(0xFF41);
-            mmu.write(0xFF41, stat & 0xFC);
-        }
+        this->mode = HBLANK;
         return;
     }
 
     ppu_cycles += cycles;
-    uint8_t ly = mmu.read(0xFF44);
 
     if (ppu_cycles >= 456) {
         ppu_cycles -= 456;
+
+        uint8_t ly = mmu.read(0xFF44);
         ly++;
         mmu.write(0xFF44, ly);
 
         if (ly == 144) {
             change_mode(VBLANK, mmu);
-            
             uint8_t if_reg = mmu.read(0xFF0F);
-            mmu.write(0xFF0F, if_reg | (1 << 0));
+            mmu.write(0xFF0F, if_reg | (1 << 0)); // VBLANK Interrupt
         } else if (ly > 153) {
             mmu.write(0xFF44, 0);
-            ly = 0;
-            change_mode(OAM_SEARCH, mmu);
-        } else if (ly < 144) {
             change_mode(OAM_SEARCH, mmu);
         }
-
-        check_stat_interrupt(mmu, mode);
     }
+
+    uint8_t ly = mmu.read(0xFF44);
 
     if (ly < 144) {
         if (ppu_cycles < 80) {
