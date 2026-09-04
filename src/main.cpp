@@ -425,14 +425,9 @@ int main(int argc, char** argv)
     #ifdef DEBUG
     const char* debug_file_name = "debug/debug_output.txt";
     gameboy.debug_lines = 0;
-    // clear debug file initially
     FILE* debug_output_file = fopen(debug_file_name, "wb");
-    fclose(debug_output_file);
-    // then set to append
-    debug_output_file = fopen(debug_file_name, "ab");
     #endif
 
-    int cycles = 0;
 
     // main emulator loop
     while(state != STOPPED)
@@ -444,29 +439,36 @@ int main(int argc, char** argv)
         uint64_t start_frame_time = SDL_GetPerformanceCounter();
 
         
-        for (size_t total_cycles = 0; total_cycles < 70224; total_cycles += cycles) {
+        int frame_cycles = 0;
+        while (frame_cycles < 70224) {
+            int step_cycles = 0;
+        
             if (Interrupt.halted) {
-                cycles = 4;
+                step_cycles = 4;
             } else {
-                cycles = emulate_instructions(&gameboy, &Interrupt);
-
+                step_cycles = emulate_instructions(&gameboy, &Interrupt);
+            
                 #ifdef DEBUG
-                if(!emulate_instructions_debug_output(gameboy, debug_output_file)) {
-                    goto end_cleanup;
+                gameboy.debug_lines++;
+                if (gameboy.debug_lines >= 320000) {
+                    if (!emulate_instructions_debug_output(gameboy, debug_output_file)) {
+                        goto end_cleanup;
+                    }
                 }
                 #endif
             }
-
-            gameboy.Timer.update(cycles, gameboy.MMU);
-            gameboy.PPU.update(cycles, gameboy.MMU);
-
-            if(gameboy.interrupt_pending){
+        
+            gameboy.Timer.update(step_cycles, gameboy.MMU);
+            gameboy.PPU.update(step_cycles, gameboy.MMU);
+        
+            if (gameboy.interrupt_pending) {
                 gameboy.interrupt_pending = false;
                 gameboy.reg.IME = true;
+            } else {
+                step_cycles += Interrupt.handle(&gameboy);
             }
-            else {
-                cycles += Interrupt.handle(&gameboy);
-            }
+        
+            frame_cycles += step_cycles;
         }
 
         // Render Screenin SDL3
@@ -483,9 +485,6 @@ int main(int argc, char** argv)
         if (elapsed_time < TARGET_FRAME_MS) {
             SDL_Delay((uint32_t)(waited_time));
         }
-        #ifdef DEBUG
-        std::cout << "Time for frame: " << elapsed_time << " ms" << std::endl;
-        #endif
     }
 
     goto end_cleanup;

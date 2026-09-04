@@ -62,12 +62,13 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
             //* ---------------------------------------------SRL---------------------------------------------
             case 0x3F: {
                 // SRL A                    DESC: Shift A to right one bit
-                bool least_significant = gameboy->reg.A & 1;
+                bool carry = (gameboy->reg.A & 0x01) != 0;
+                gameboy->reg.A >>= 1;
 
-                set_flag(Flag::Z, least_significant == 0, gameboy->reg.F);
+                set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
                 set_flag(Flag::N, false, gameboy->reg.F);
                 set_flag(Flag::H, false, gameboy->reg.F);
-                set_flag(Flag::C, least_significant, gameboy->reg.F);
+                set_flag(Flag::C, carry, gameboy->reg.F);
                 break;
             }
             //* ---------------------------------------------SWAP---------------------------------------------
@@ -144,27 +145,20 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
 
         case 0x27: {
             // DAA          LENGTH: 1               CYCLES: 4                DESC: Decimal Adjust Accumulator
-            uint8_t adjustment = 0;
-            if(get_flag(Flag::N, gameboy->reg.F))
-            {
-                if (get_flag(Flag::H, gameboy->reg.F)) {
-                    adjustment += 0x06;
-                } else {
-                    adjustment += 0x60;
-                }
-                gameboy->reg.A -= adjustment;
+            uint8_t a = gameboy->reg.A;
+            bool n = get_flag(Flag::N, gameboy->reg.F);
+            bool h = get_flag(Flag::H, gameboy->reg.F);
+            bool c = get_flag(Flag::C, gameboy->reg.F);
+
+            if (!n) {
+                if (c || a > 0x99) { a += 0x60; set_flag(Flag::C, true, gameboy->reg.F); }
+                if (h || (a & 0x0F) > 0x09) { a += 0x06; }
+            } else {
+                if (c) { a -= 0x60; }
+                if (h) { a -= 0x06; }
             }
-            else 
-            {
-                if (get_flag(Flag::H, gameboy->reg.F) || ((gameboy->reg.A & 0xF) > 0x9)) {
-                    adjustment += 0x06;
-                }
-                if (get_flag(Flag::C, gameboy->reg.F) || gameboy->reg.A > 0x99) {
-                    adjustment += 0x60;
-                    set_flag(Flag::C, true, gameboy->reg.F);
-                }
-                gameboy->reg.A += adjustment;
-            }
+        
+            gameboy->reg.A = a;
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
             set_flag(Flag::H, false, gameboy->reg.F);
             return cycles;
@@ -194,15 +188,20 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
         case 0xDE: {
             // SBC A, n8    LENGTH: 2               CYCLES: 8               DESC: Subtract the value n8 and the carry flag from A
             uint8_t n8 = fetch_byte(gameboy);
-            uint16_t subtract_value = n8 + static_cast<uint8_t>(get_flag(Flag::C, gameboy->reg.F)); 
-            bool carry_flag = subtract_value > static_cast<uint16_t>(gameboy->reg.A);
-            bool half_carry = (gameboy->reg.A & 0x0F) < ((n8 & 0x0F) + static_cast<uint8_t>(get_flag(Flag::C, gameboy->reg.F)));
+            uint8_t c = get_flag(Flag::C, gameboy->reg.F) ? 1 : 0;
 
-            gameboy->reg.A -= subtract_value;
+            int result = gameboy->reg.A - n8 - c;
+
+            bool half_carry = ((gameboy->reg.A & 0x0F) - (n8 & 0x0F) - c) < 0;
+            bool carry = result < 0;
+
+            gameboy->reg.A = static_cast<uint8_t>(result);
+
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
             set_flag(Flag::N, true, gameboy->reg.F);
             set_flag(Flag::H, half_carry, gameboy->reg.F);
-            set_flag(Flag::C, carry_flag, gameboy->reg.F);
+            set_flag(Flag::C, carry, gameboy->reg.F);
+            return cycles;
             return cycles;
         }
 
@@ -527,58 +526,66 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
         case 0xB0:
             // OR A, B      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with B
             gameboy->reg.A |= gameboy->reg.B;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
         case 0xB1:
             // OR A, C      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with C
             gameboy->reg.A |= gameboy->reg.C;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
         case 0xB2:
             // OR A, D      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with D
             gameboy->reg.A |= gameboy->reg.D;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
         case 0xB3:
             // OR A, E      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with E
             gameboy->reg.A |= gameboy->reg.E;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
         case 0xB4:
             // OR A, H      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with H
             gameboy->reg.A |= gameboy->reg.H;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
         case 0xB5:
             // OR A, L      LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise OR with L
             gameboy->reg.A |= gameboy->reg.L;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
         case 0xB6:
             // OR A, [HL]   LENGTH: 1               CYCLES: 8               DESC: Set A to the bitwise OR with [HL]
             gameboy->reg.A |= gameboy->MMU.read(gameboy->reg.HL);
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
+            return cycles;
+        case 0xF6: 
+            // OR A, n8     LENGTH: 2               CYCLES: 8               DESC: Set A to the bitwise OR with n8
+            gameboy->reg.A |= fetch_byte(gameboy);
+            set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
             
 
@@ -586,18 +593,18 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
         case 0xA9:
             // XOR A, C     LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise XOR with C
             gameboy->reg.A ^= gameboy->reg.C;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
         case 0xAF:
             // XOR A, A     LENGTH: 1               CYCLES: 4               DESC: Set A to the bitwise XOR with itself
             gameboy->reg.A ^= gameboy->reg.A;
-            set_flag(Flag::C, false, gameboy->reg.F);
-            set_flag(Flag::H, false, gameboy->reg.F);
-            set_flag(Flag::N, false, gameboy->reg.F);
             set_flag(Flag::Z, gameboy->reg.A == 0, gameboy->reg.F);
+            set_flag(Flag::N, false, gameboy->reg.F);
+            set_flag(Flag::H, false, gameboy->reg.F);
+            set_flag(Flag::C, false, gameboy->reg.F);
             return cycles;
 
 
@@ -862,12 +869,23 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
 
         //* ---------------------------------------------CP---------------------------------------------
         case 0xB9: {
-            // CP A, C      LENGTH: 2                CYCLES: 4              DESC: compare A and C, subtract C from A, set flags, discard result
+            // CP A, C      LENGTH: 1                CYCLES: 4              DESC: compare A and C, subtract C from A, set flags, discard result
             uint8_t result = gameboy->reg.A - gameboy->reg.C;
 
             set_flag(Flag::N, true, gameboy->reg.F);
             set_flag(Flag::H, (gameboy->reg.A & 0x0F) < (gameboy->reg.C & 0x0F), gameboy->reg.F);
             set_flag(Flag::C, (gameboy->reg.C > gameboy->reg.A), gameboy->reg.F);
+            set_flag(Flag::Z, result == 0, gameboy->reg.F);
+            return cycles;
+        }
+        case 0xBE: {
+            // CP A, [HL]   LENGTH: 1                CYCLES: 8              DESC: compare A and [HL], subtract [HL] from A, set flags, discard result
+            uint8_t byte = gameboy->MMU.read(gameboy->reg.HL);
+            uint8_t result = gameboy->reg.A - byte;
+
+            set_flag(Flag::N, true, gameboy->reg.F);
+            set_flag(Flag::H, (gameboy->reg.A & 0x0F) < (byte & 0x0F), gameboy->reg.F);
+            set_flag(Flag::C, (byte > gameboy->reg.A), gameboy->reg.F);
             set_flag(Flag::Z, result == 0, gameboy->reg.F);
             return cycles;
         }
@@ -951,6 +969,13 @@ int emulate_instructions(gameboy_t* gameboy, class Interrupt* Interrupt)
         case 0xC8:
             // RET Z        LENGTH: 1                CYCLES: 20              DESC: Return from subroutine if Z
             if(get_flag(Flag::Z, gameboy->reg.F)) {
+                gameboy->reg.PC = pop_word(gameboy);
+                return cycles;
+            }
+            return 8;
+        case 0xC0:
+            // RET NZ       LENGTH: 1                CYCLES: 20              DESC: Return from subroutine if NZ
+            if(!get_flag(Flag::Z, gameboy->reg.F)) {
                 gameboy->reg.PC = pop_word(gameboy);
                 return cycles;
             }

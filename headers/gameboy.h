@@ -96,6 +96,20 @@ private:
     Joypad* joypad = nullptr;
 
 public:
+    MMU() {
+        io[0x05] = 0x00; // TIMA
+        io[0x06] = 0x00; // TMA
+        io[0x07] = 0x00; // TAC
+        io[0x10] = 0x80; // NR10
+        io[0x11] = 0xBF; // NR11
+        io[0x12] = 0xF3; // NR12
+        io[0x14] = 0xBF; // NR14
+        io[0x40] = 0x91; // LCDC
+        io[0x41] = 0x85; // STAT 
+        io[0x47] = 0xFC; // BGP 
+        io[0x48] = 0xFF; // OBP0
+        io[0x49] = 0xFF; // OBP1
+    }
     void set_joypad(Joypad* j) { joypad = j; }
 
     void load_cartridge(std::unique_ptr<Cartridge> cart) {
@@ -123,6 +137,12 @@ public:
         return io[address - 0xFF00];
     }
 
+    void write_raw_io(uint16_t address, uint8_t value) {
+    if (address >= 0xFF00 && address < 0xFF80) {
+        io[address - 0xFF00] = value;
+    }
+    }
+
     uint8_t read(uint16_t address) {
     if (address < 0x8000 || (address >= 0xA000 && address < 0xC000)) {
         if (cartridge) return cartridge->read(address);
@@ -148,6 +168,9 @@ public:
     }
     else if (address == 0xFF0F) {
         return io[0x0F] | 0xE0; // IME (interrupt flag)
+    }
+    else if (address == 0xFF41) {
+        return io[0x41] | 0x80; // Bit 7 ist immer 1 auf DMGs
     }
     else if (address < 0xFF80) {
         return io[address - 0xFF00];
@@ -187,7 +210,19 @@ public:
                     oam[i] = read(src + i);
                 }
             }
-            io[address - 0xFF00] = value;
+            else if (address == 0xFF41) { 
+                uint8_t current = io[0x41];
+                io[0x41] = (value & 0xF8) | (current & 0x07);
+            } 
+            else if (address == 0xFF44) { 
+                io[0x44] = 0;
+            } 
+            else if (address == 0xFF45) {
+                io[0x45] = value;
+            }
+            else {
+                io[address - 0xFF00] = value;
+            }
         } 
         else if (address == 0xFF0F) {
             io[0x0F] = value; // EMI flag register
@@ -384,6 +419,7 @@ public:
     uint32_t framebuffer[144][160]{}; // RGB-Pixels
     int ppu_cycles = 0;
     uint8_t mode = 2;
+    uint8_t window_line_counter = 0;
 
     enum MODE {
         HBLANK = 0,
@@ -399,6 +435,7 @@ public:
     void render_scanline(MMU& mmu);
     void render_background(MMU& mmu, uint8_t ly);
     void render_sprites(MMU& mmu, uint8_t ly);
+    void render_window(MMU& mmu, uint8_t ly);
     uint32_t get_color(uint8_t color_id, uint8_t palette_reg);
 };
 

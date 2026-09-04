@@ -48,43 +48,22 @@ void PPU::update(int cycles, MMU& mmu) {
     uint8_t lcdc = mmu.read(0xFF40);
     
     if (!(lcdc & 0x80)) {
-        mmu.write(0xFF44, 0); 
+        mmu.write_raw_io(0xFF44, 0); 
         ppu_cycles = 0;
-        this->mode = HBLANK;
+        change_mode(HBLANK, mmu);
         return;
     }
 
     ppu_cycles += cycles;
+    uint8_t ly = mmu.read_raw_io(0xFF44);
 
-    if (ppu_cycles >= 456) {
-        ppu_cycles -= 456;
-
-        uint8_t ly = mmu.read(0xFF44);
-        ly++;
-        mmu.write(0xFF44, ly);
-
-        if (ly == 144) {
-            change_mode(VBLANK, mmu);
-            uint8_t if_reg = mmu.read(0xFF0F);
-            mmu.write(0xFF0F, if_reg | (1 << 0)); // VBLANK Interrupt
-        } else if (ly > 153) {
-            mmu.write(0xFF44, 0);
-            change_mode(OAM_SEARCH, mmu);
-        }
-    }
-
-    uint8_t ly = mmu.read(0xFF44);
-
+    if (ly==0) this->window_line_counter = 0;
     if (ly < 144) {
         if (ppu_cycles < 80) {
-            if (mode != OAM_SEARCH) {
-                change_mode(OAM_SEARCH, mmu);
-            }
+            if (mode != OAM_SEARCH) change_mode(OAM_SEARCH, mmu);
         } 
         else if (ppu_cycles < 80 + 172) {
-            if (mode != TRANSFER) {
-                change_mode(TRANSFER, mmu);
-            }
+            if (mode != TRANSFER) change_mode(TRANSFER, mmu);
         } 
         else {
             if (mode != HBLANK) {
@@ -93,11 +72,32 @@ void PPU::update(int cycles, MMU& mmu) {
             }
         }
     }
+
+    if (ppu_cycles >= 456) {
+        ppu_cycles -= 456;
+        ly++;
+        
+        mmu.write_raw_io(0xFF44, ly);
+
+        if (ly == 144) {
+            change_mode(VBLANK, mmu);
+            uint8_t if_reg = mmu.read(0xFF0F);
+            mmu.write(0xFF0F, if_reg | (1 << 0)); 
+        } 
+        else if (ly > 153) {
+            mmu.write_raw_io(0xFF44, 0);
+            change_mode(OAM_SEARCH, mmu);
+        } 
+        else if (ly < 144) {
+            change_mode(OAM_SEARCH, mmu);
+        }
+    }
 }
 
 void PPU::render_scanline(MMU& mmu) {
     uint8_t ly = mmu.read(0xFF44);
     render_background(mmu, ly);
+    render_window(mmu, ly);
     render_sprites(mmu, ly);
 }
 
@@ -138,7 +138,7 @@ uint32_t PPU::get_color(uint8_t color_id, uint8_t palette_reg)
 void PPU::render_background(MMU& mmu, uint8_t ly) 
 {
     uint8_t lcdc = mmu.read(0xFF40);
-    if (!(lcdc & 0x01)) return; // BG Display Disabled
+    if (!(lcdc & 0x01)) return; 
 
     uint8_t scy = mmu.read(0xFF42);
     uint8_t scx = mmu.read(0xFF43);
@@ -218,4 +218,53 @@ void PPU::render_sprites(MMU& mmu, uint8_t ly)
             }
         }
     }
+}
+
+void PPU::render_window(MMU& mmu, uint8_t ly) {
+    uint8_t lcdc = mmu.read(0xFF40);
+    uint8_t wy = mmu.read(0xFF4A);
+    uint8_t wx = mmu.read(0xFF4B);
+
+    if (!(lcdc & 0x20) || wy > ly) return;
+
+    int win_x = (int)wx - 7;
+    if (win_x >= 160) return;
+
+    uint16_t tile_map = (lcdc & 0x40) ? 0x9C00 : 0x9800;
+    bool unsigned_addressing = (lcdc & 0x10) != 0;
+
+    uint8_t window_y = window_line_counter;
+    uint8_t tile_row = window_y / 8;
+    uint8_t tile_y = window_y % 8;
+
+    for (int x = 0; x < 160; ++x) {
+        if (x < win_x) continue;
+
+        uint8_t window_x = x - win_x;
+        uint8_t tile_col = window_x / 8;
+        uint8_t tile_x = window_x % 8;
+
+        uint16_t map_address = tile_map + (tile_row * 32) + tile_col;
+        uint8_t tile_id = mmu.read(map_address);
+
+        uint16_t tile_data_addr;
+        if (unsigned_addressing) {
+            tile_data_addr = 0x8000 + (tile_id * 16);
+        } else {
+            tile_data_addr = 0x9000 + ((int8_t)tile_id * 16);
+        }
+
+        uint8_t byte1 = mmu.read(tile_data_addr + (tile_y * 2));
+        uint8_t byte2 = mmu.read(tile_data_addr + (tile_y * 2) + 1);
+
+        int bit_index = 7 - tile_x;
+        uint8_t color_num = ((byte2 >> bit_index) & 1) << 1 | ((byte1 >> bit_index) & 1);
+
+        uint8_t palette = mmu.read(0xFF47);
+        uint8_t color = (palette >> (color_num * 2)) & 0x03;
+
+        framebuffer[ly][x] = color;
+    }
+
+    window_line_counter++;
 }

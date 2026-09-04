@@ -11,8 +11,6 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
     uint8_t opcode = gameboy.MMU.read(gameboy.reg.PC);
     uint8_t length = opcode_lengths.at(opcode);
 
-    gameboy.debug_lines++;
-
     if(gameboy.opcode_prefix) 
     {
         fprintf(debug_output_file, "Line: %lld, Opcode: 0x%02X, Adress: 0x%04X, Length: 1 Byte,  ", gameboy.debug_lines, opcode, gameboy.reg.PC);
@@ -222,6 +220,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
         case 0xB6:
             fprintf(debug_output_file, "Desc: OR A, [HL]\n");
             break; 
+        case 0xF6:
+            fprintf(debug_output_file, "Desc: OR A, n8\n");
+            break; 
 
         // XOR
         case 0xA9:
@@ -420,6 +421,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
         case 0xB9:
             fprintf(debug_output_file, "Desc: CP A, C\n");
             break;
+        case 0xBE:
+            fprintf(debug_output_file, "Desc: CP A, [HL]\n");
+            break;
         case 0xFE:
             fprintf(debug_output_file, "Desc: CP A, n8\n");
             break;
@@ -455,6 +459,9 @@ bool emulate_instructions_debug_output(gameboy_t& gameboy, FILE* debug_output_fi
         // RET
         case 0xC8:
             fprintf(debug_output_file, "Desc: RET Z\n");
+            break;
+        case 0xC0:
+            fprintf(debug_output_file, "Desc: RET NZ\n");
             break;
         case 0xC9:
             fprintf(debug_output_file, "Desc: RET\n");
